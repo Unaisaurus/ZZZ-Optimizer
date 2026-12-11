@@ -184,7 +184,7 @@
         <div class="kit">
           <p>Game data: version ${meta.gameVersion} "${meta.patchTitle}", generated ${meta.generatedAt}. Ratings and teams: ${ZZZ.D.meta.version}.</p>
           <ul>${Object.entries(meta.sources).map(([k, v]) => html`<li>${k}: ${v}</li>`)}</ul>
-          <p class="mute">Not affiliated with HoYoverse. Game names and images belong to their owners. Uses Preact and htm (MIT).</p>
+          <p class="mute">Not affiliated with HoYoverse. Game names and images belong to their owners. Uses Preact (MIT) and htm (Apache-2.0); licenses in vendor/.</p>
         </div>
       </details>
 
