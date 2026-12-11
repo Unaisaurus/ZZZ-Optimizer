@@ -26,6 +26,9 @@ Game data covers patch **3.4** (65 agents, 106 W-Engines, 32 Drive Disc sets, 43
 
 It's a static web page with no install and no server:
 
+- **On claude.ai**: the hosted copy (an artifact) saves your roster to your Claude account,
+  private to you, so it follows you to other devices. Agent pictures show as initials there, since
+  remote images are blocked inside claude.ai.
 - **Open `index.html`** in a browser (double-click it in a downloaded copy of this repo). Your data
   is saved in that browser.
 - **GitHub Pages**: Settings → Pages → deploy from a branch, folder `/` (public repos, or private ones on a paid plan). Same app, at a URL.
@@ -121,12 +124,18 @@ js/engine/             pure logic, also runs in Node: build scoring, team scorin
 js/ui/                 one file per tab, plus shared components
 js/app.js              shell: state, saving, routing
 tools/                 data generator, update script, single-file build
-tests/                 engine tests (node --test) and a browser smoke test (Playwright)
+tests/                 engine tests (node --test) and browser tests (Playwright)
 ```
 
 ```bash
 node --test tests/*.test.cjs        # engine tests
 node tests/smoke.browser.cjs        # opens the app headless, clicks through every tab
+node tests/cloud.browser.cjs        # claude.ai saving against a fake of the artifact runtime
 ```
+
+Publishing the claude.ai copy: upload the files above as they are (`index.html` plus `css/`, `data/`,
+`js/` and `vendor/`); a data-only update only needs the changed `data/*.js` files. The page uses the
+artifact capabilities `db` and `user` (private per-viewer save), `downloads` (backup file) and
+`ui` (claims the header for its own share button).
 
 Not affiliated with HoYoverse. Game names, data and images belong to their owners.

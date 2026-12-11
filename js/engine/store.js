@@ -28,7 +28,7 @@
       engines: {},      // engine id -> { count, phase } W-Engine inventory (optional)
       bangboo: {},      // bangboo id -> { owned, rank }
       materials: {},    // optional inventory: item name -> amount
-      goals: [],        // investment goals [{ agent, target }]
+      goals: [],        // upgrade plan: [{ key: agent key, id: planner step id, label }]
       customAgents: [], // agents added by hand before the data file was updated
       metaOverrides: {},// key -> partial meta (personal rating tweaks)
       challenge: null,  // last used challenge setup
@@ -130,7 +130,9 @@
     }
     if (raw.materials && typeof raw.materials === "object")
       for (const [k, v] of Object.entries(raw.materials)) { const n = Number(v); if (Number.isFinite(n) && n >= 0) out.materials[k] = Math.floor(n); }
-    if (Array.isArray(raw.goals)) out.goals = raw.goals.filter((g) => g && g.agent).slice(0, 200);
+    if (Array.isArray(raw.goals))
+      out.goals = raw.goals.filter((g) => g && typeof g.key === "string" && typeof g.id === "string")
+        .slice(0, 200).map((g) => ({ key: g.key, id: g.id, label: typeof g.label === "string" ? g.label.slice(0, 200) : "" }));
     if (Array.isArray(raw.customAgents)) out.customAgents = raw.customAgents.filter((c) => c && typeof c.key === "string" && c.name);
     if (raw.metaOverrides && typeof raw.metaOverrides === "object") out.metaOverrides = raw.metaOverrides;
     if (raw.challenge && typeof raw.challenge === "object") out.challenge = raw.challenge;

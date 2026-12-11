@@ -105,7 +105,7 @@
             </div>
             <small class="mute">${rule}</small>
             <${Check} checked=${!!st.owned} onChange=${(v) => set(b.id, { owned: v })}>Owned</${Check}>
-            ${st.owned && html`<label class="f"><span>Rank</span><${Seg} label=${b.name + " rank"} value=${st.rank || 1} onChange=${(v) => set(b.id, { rank: v })} options=${[1, 2, 3, 4, 5].map((i) => [i, String(i)])} /></label>`}
+            ${st.owned && html`<div class="f"><span>Rank</span><${Seg} label=${b.name + " rank"} value=${st.rank || 1} onChange=${(v) => set(b.id, { rank: v })} options=${[1, 2, 3, 4, 5].map((i) => [i, String(i)])} /></div>`}
           </div>`;
         })}
       </div>

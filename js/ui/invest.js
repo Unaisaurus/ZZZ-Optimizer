@@ -159,10 +159,10 @@
         ${a && html`<${Seg} label="Target" value=${target} onChange=${setTarget} options=${[["rec", "Recommended"], ["max", "Everything"], ["custom", "Custom"]]} />`}
       </div>
       ${a && target === "custom" && html`<div class="fields" style="margin-bottom:10px">
-        <label class="f"><span>Level</span><${Num} label="Target level" value=${t.level} min=${b.level} max=${60} onChange=${(v) => setC((c) => (c.level = v))} /></label>
+        <div class="f"><span>Level</span><${Num} label="Target level" value=${t.level} min=${b.level} max=${60} onChange=${(v) => setC((c) => (c.level = v))} /></div>
         ${ZZZ.SKILLS.map((s) => html`<div class="skillrow"><span>${ZZZ.SKILL_LABEL[s]} <small>(now ${b.skills[s]})</small></span>
           <${Num} label=${"Target " + ZZZ.SKILL_LABEL[s]} value=${t.skills[s]} min=${b.skills[s]} max=${12} onChange=${(v) => setC((c) => (c.skills[s] = v))} /></div>`)}
-        <label class="f"><span>Core Skill</span><${Seg} label="Target core" value=${t.core} onChange=${(v) => setC((c) => (c.core = Math.max(v, b.core)))} options=${ZZZ.CORE_LETTERS.map((l, i) => [i, l === "0" ? "–" : l])} /></label>
+        <div class="f"><span>Core Skill</span><${Seg} label="Target core" value=${t.core} onChange=${(v) => setC((c) => (c.core = Math.max(v, b.core)))} options=${ZZZ.CORE_LETTERS.map((l, i) => [i, l === "0" ? "–" : l])} /></div>
       </div>`}
       ${a && html`<${CostTable} cost=${cost} />`}
     </div>`;

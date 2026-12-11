@@ -163,3 +163,17 @@ test("custom agents: a minimal entry works everywhere", () => {
   assert.ok(ZZZ.costs.fullAgent("test-agent").dennies > 0);
   ZZZ.init(G.ZZZ_GAME, G.ZZZ_META, null);
 });
+
+test("saving: a reloaded roster keeps the upgrade plan and every field", () => {
+  const u = account(["miyabi", "astra-yao"], "built");
+  const step = ZZZ.planner.steps(u, "miyabi")[0];
+  u.goals = [{ key: "miyabi", id: step.id, label: step.label }];
+  u.settings.sigEngines = "never";
+  u.challenge = { type: "deadly", slots: [] };
+  const again = ZZZ.store.migrate(JSON.parse(JSON.stringify(u)));
+  assert.deepEqual(Array.from(again.goals, (g) => Object.assign({}, g)), u.goals);
+  // loading twice changes nothing (the claude.ai sync compares saved copies this way)
+  const sig = (x) => JSON.stringify(Object.assign({}, x, { updated: null }));
+  assert.equal(sig(ZZZ.store.migrate(JSON.parse(JSON.stringify(again)))), sig(again));
+  assert.equal(again.settings.sigEngines, "never");
+});

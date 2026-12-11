@@ -43,7 +43,7 @@
       return (s.localImagePattern || "assets/agents/{name}.png")
         .replace(/\{name\}/g, a.name).replace(/\{fullName\}/g, a.fullName || a.name).replace(/\{key\}/g, a.key).replace(/\{id\}/g, a.id);
     }
-    if (!a.img || !a.img.circle) return null;
+    if (!a.img || !a.img.circle || platform.inArtifact) return null; // claude.ai blocks remote images
     const url = ZZZ.D.game.meta.imageBase.enka + a.img.circle;
     if (probe === "unknown") { startProbe(url); return null; }
     return probe === "ok" ? url : null;
@@ -240,19 +240,42 @@
     return false;
   }
 
-  /** Platform features of a claude.ai artifact, resolved in the background (null elsewhere). */
-  const platform = { downloads: null };
-  try {
-    if (window.claude && typeof window.claude.use === "function")
-      window.claude.use("downloads").then((d) => { platform.downloads = d; }, () => {});
-  } catch (e) { /* not in an artifact */ }
+  /** The claude.ai artifact runtime (window.claude), or null when the page runs anywhere else. */
+  const hasClaude = () => !!(window.claude && typeof window.claude.use === "function");
+  let claudeP = null;
+  function claudeReady() {
+    if (!claudeP) claudeP = new Promise((resolve) => {
+      let tries = 0;
+      const check = () => {
+        if (hasClaude()) resolve(window.claude);
+        else if (++tries > 20) resolve(null);
+        else setTimeout(check, 250);
+      };
+      check();
+    });
+    return claudeP;
+  }
 
-  /** Offer a text file: the artifact's downloads capability, else a normal browser download. */
+  /** Platform features of a claude.ai artifact, resolved in the background (null elsewhere). */
+  const platform = { inArtifact: hasClaude(), downloads: null, downloadsReady: null };
+  platform.downloadsReady = claudeReady().then((c) => {
+    if (!c) return null;
+    platform.inArtifact = true;
+    return Promise.resolve(c.use("downloads")).then((d) => (platform.downloads = d || null), () => null);
+  });
+
+  /**
+   * Offer a text file: the artifact's downloads capability, else a normal browser download.
+   * Returns "saved", "declined", "busy" (a save prompt is already open) or "failed".
+   */
   async function saveFile(filename, text) {
-    if (platform.downloads) {
-      try { await platform.downloads.save({ filename, data: text }); return "saved"; }
-      catch (e) { return e && e.code === "declined" ? "declined" : "failed"; }
+    let d = platform.downloads;
+    if (!d && platform.inArtifact) d = await Promise.race([platform.downloadsReady, new Promise((r) => setTimeout(() => r(null), 3000))]);
+    if (d) {
+      try { await d.save({ filename, data: text }); return "saved"; }
+      catch (e) { const c = e && e.code; return c === "declined" ? "declined" : c === "rate_limited" ? "busy" : "failed"; }
     }
+    if (platform.inArtifact) return "failed"; // the artifact frame ignores ordinary downloads
     try {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
@@ -264,7 +287,7 @@
   }
 
   Object.assign(ZUI, {
-    platform, saveFile,
+    platform, claudeReady, saveFile,
     AppCtx, useApp, fmt, pct, signed, elOf, specName, agentOf, statLabel, cls, avatarSrc, initials,
     Avatar, ElTag, Tier, AgentTags, Num, Seg, Check, Bar, AgentSelect, CostTable, MemberList, TeamCard, TeamDetails,
     useCompute, Loading, ErrorNote, copyText, multLabel,

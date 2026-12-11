@@ -70,7 +70,7 @@
         <section>
           <div class="head">
             <h3>Your best line-up: ${data.n} team${data.n > 1 ? "s" : ""} without overlap ${res.loading ? html`<span class="spin"></span>` : ""}</h3>
-            <label class="row mute">Teams <${Num} label="Number of teams in the line-up" value=${lineup} min=${1} max=${5} onChange=${(v) => update((u) => (u.settings.lineup = v))} /></label>
+            <span class="row mute">Teams <${Num} label="Number of teams in the line-up" value=${lineup} min=${1} max=${5} onChange=${(v) => update((u) => (u.settings.lineup = v))} /></span>
           </div>
           ${data.n < lineup && html`<p class="warn">You own ${owned.length} agents: enough for ${data.n} full team${data.n > 1 ? "s" : ""}.</p>`}
           <div class="teams">

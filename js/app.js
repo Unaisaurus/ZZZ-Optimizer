@@ -19,72 +19,118 @@
     try { return ZZZ.store.save(u); } catch (e) { return false; }
   }
 
-  /** Sync with the viewer's private claude.ai store when available (artifact only). */
+  /*
+   * Sync with the viewer's private claude.ai store when available (artifact only).
+   * The store holds one document, data/users/<id>/roster = { v, savedAt, user }.
+   * This browser also remembers a hash of the last state it knew to be in sync, so on load:
+   *  - store empty: upload what this browser has (never blank starter data);
+   *  - only this browser changed since the last sync: upload it;
+   *  - otherwise (store changed, or no local record): the stored copy wins.
+   */
+  const SYNC_KEY = "zzz-optimizer:synced";
+  function hash(str) { // cyrb53
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+  }
+  const syncMark = {
+    get() { try { return localStorage.getItem(SYNC_KEY); } catch (e) { return null; } },
+    set(s) { try { localStorage.setItem(SYNC_KEY, hash(s)); } catch (e) { /* no local storage */ } },
+  };
+
   function useCloudSync(user, replaceUser) {
     const [cloud, setCloud] = useState({ state: "off" });
     const ref = useRef(null);
-    const ready = useRef(false);
-    const lastSig = useRef(null);
+    const ready = useRef(false);      // a definitive read has answered
+    const lastSig = useRef(null);     // what the store holds, as far as we know
+    const pendingSig = useRef(null);  // what is being written right now
     const writing = useRef(false);
     const dirty = useRef(false);
     const userRef = useRef(user);
     userRef.current = user;
 
-    const push = useCallback(async () => {
+    const push = useCallback(async (retried) => {
       if (!ref.current || !ready.current) return;
       if (writing.current) { dirty.current = true; return; }
       const u = userRef.current;
       const s = sig(u);
       if (s === lastSig.current) return;
       writing.current = true;
+      pendingSig.current = s;
       setCloud({ state: "saving" });
+      let retry = false;
       try {
-        await ref.current.set({ v: 1, savedAt: new Date().toISOString(), user: JSON.parse(JSON.stringify(u)) });
+        await ref.current.set({ v: 1, savedAt: new Date().toISOString(), user: ZZZ.util.clone(u) });
         lastSig.current = s;
+        syncMark.set(s);
         setCloud({ state: "saved" });
       } catch (e) {
-        setCloud({ state: "error", code: (e && e.code) || "unavailable" });
+        const code = (e && e.code) || "unavailable";
+        retry = code === "unavailable" && retried !== true;
+        setCloud({ state: "error", code });
       } finally {
         writing.current = false;
-        if (dirty.current) { dirty.current = false; setTimeout(push, 300); }
+        pendingSig.current = null;
+        if (retry || dirty.current) {
+          dirty.current = false;
+          setTimeout(() => push(retry), retry ? 1500 + Math.random() * 1500 : 300);
+        }
       }
     }, []);
 
     useEffect(() => {
       let alive = true, unsub = null, timer = null;
+      const onSnap = (snap) => {
+        if (snap.metadata.hasPendingWrites) return; // our own write, not confirmed yet
+        const definitive = !snap.metadata.fromCache;
+        const body = snap.exists ? snap.data() : null;
+        const remote = body && body.user ? ZZZ.store.migrate(ZZZ.util.clone(body.user)) : null;
+        const rs = remote && sig(remote);
+        const local = userRef.current, ls = sig(local);
+        if (!ready.current) {
+          if (!definitive) {
+            // A copy kept from an earlier visit: show it only if this browser has nothing of its own.
+            if (remote && rs !== ls && !ZZZ.store.owned(local).length) replaceUser(remote, true);
+            return;
+          }
+          clearTimeout(timer);
+          ready.current = true;
+          setCloud({ state: "saved" });
+          if (!remote) { if (ZZZ.store.owned(local).length) setTimeout(push, 0); return; }
+          lastSig.current = rs;
+          if (rs === ls) { syncMark.set(rs); return; }
+          const mark = syncMark.get();
+          if (mark && mark === hash(rs) && mark !== hash(ls)) { setTimeout(push, 0); return; }
+          syncMark.set(rs);
+          replaceUser(remote, true);
+          return;
+        }
+        // Live: another device (or tab) saved. Ignore echoes of our own writes.
+        if (!remote || rs === lastSig.current || rs === pendingSig.current) return;
+        lastSig.current = rs;
+        syncMark.set(rs);
+        if (rs !== ls) replaceUser(remote, true);
+        setCloud({ state: "saved" });
+      };
       (async () => {
-        const c = window.claude;
-        if (!c || typeof c.use !== "function") return;
-        let db, usr, id;
+        const c = await ZUI.claudeReady();
+        if (!alive || !c) return;
+        let db = null, usr = null, id = null;
         try { [db, usr] = await Promise.all([c.use("db"), c.use("user")]); } catch (e) { return; }
         if (!alive || !db || !usr) return;
         try { id = await usr.id(); } catch (e) { id = null; }
         if (!alive || !id) return;
-        ref.current = db.doc("data/users/" + id + "/roster");
+        try { ref.current = db.doc("data/users/" + id + "/roster"); } catch (e) { return; }
         setCloud({ state: "loading" });
         timer = setTimeout(() => setCloud((s) => (s.state === "loading" ? { state: "slow" } : s)), 10000);
         unsub = ref.current.onSnapshot((snap) => {
-          if (snap.metadata.hasPendingWrites) return;
-          if (snap.metadata.fromCache && !snap.exists) return; // can't tell yet
-          const body = snap.exists ? snap.data() : null;
-          const first = !ready.current;
-          if (!snap.metadata.fromCache) { clearTimeout(timer); ready.current = true; }
-          if (body && body.user) {
-            const remote = ZZZ.store.migrate(body.user);
-            const s = sig(remote);
-            if (s !== lastSig.current && s !== sig(userRef.current)) {
-              lastSig.current = s;
-              replaceUser(remote, true);
-            } else lastSig.current = s;
-            setCloud({ state: "saved" });
-          } else if (ready.current) {
-            setCloud({ state: "saved" });
-            // nothing stored yet: upload what this browser already has (never blank starter data)
-            if (first && ZZZ.store.owned(userRef.current).length) push();
-          }
-        }, (err) => { clearTimeout(timer); setCloud({ state: "error", code: err && err.code }); });
+          try { onSnap(snap); }
+          catch (e) { console.error(e); clearTimeout(timer); setCloud({ state: "error", code: "bad_data" }); }
+        }, (err) => { clearTimeout(timer); setCloud({ state: "error", code: (err && err.code) || "unavailable" }); });
       })();
-      return () => { alive = false; clearTimeout(timer); unsub && unsub(); };
+      return () => { alive = false; clearTimeout(timer); if (unsub) unsub(); };
     }, []);
 
     useEffect(() => {

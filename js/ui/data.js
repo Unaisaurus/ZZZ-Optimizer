@@ -76,6 +76,7 @@
     const download = async () => {
       const r = await ZUI.saveFile("zzz-roster-" + new Date().toISOString().slice(0, 10) + ".json", exportTxt);
       if (r === "failed") toast("Download isn't available here; use Copy instead.");
+      else if (r === "busy") toast("A save prompt is already open.");
     };
     const applyCustom = () => {
       try {
@@ -99,30 +100,31 @@
           <${Check} checked=${s.noLimitedDupes} onChange=${(v) => setS("noLimitedDupes", v)}>
             <span><b>I don't pull for limited S-Rank dupes.</b> <span class="mute">You can still enter mindscapes you got anyway; they're never suggested.</span></span>
           </${Check}>
-          <label class="f"><span>Signature W-Engines</span>
+          <div class="f"><span>Signature W-Engines</span>
             <${Seg} label="Signature W-Engines" value=${s.sigEngines} onChange=${(v) => setS("sigEngines", v)}
               options=${[["never", "Never suggest"], ["low", "Low priority"], ["normal", "Normal"]]} />
             <small>Low priority lists them separately, only for spare Encrypted Master Tapes.</small>
-          </label>
-          <label class="f"><span>Assume a newly pulled agent will be</span>
+          </div>
+          <div class="f"><span>Assume a newly pulled agent will be</span>
             <${Seg} label="Assumed build" value=${s.assumeBuild} onChange=${(v) => setS("assumeBuild", v)} options=${[["partial", "Half-built"], ["built", "Built"], ["maxed", "Maxed"]]} />
-          </label>
-          <label class="f"><span>Teams in your line-up</span>
+          </div>
+          <div class="f"><span>Teams in your line-up</span>
             <${Num} label="Teams in your line-up" value=${s.lineup || 3} min=${1} max=${5} onChange=${(v) => setS("lineup", v)} />
             <small>Used by Teams, Invest and Pulls (3 fits Deadly Assault; Shiyu Defense uses 2).</small>
-          </label>
+          </div>
           <${Check} checked=${s.hideUnreleased} onChange=${(v) => setS("hideUnreleased", v)}>Hide agents that aren't released yet</${Check}>
         </div>
 
         <div class="card fields">
           <h3>Display</h3>
-          <label class="f"><span>Theme</span>
+          <div class="f"><span>Theme</span>
             <${Seg} label="Theme" value=${s.theme || "auto"} onChange=${(v) => setS("theme", v)} options=${[["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]]} />
-          </label>
-          <label class="f"><span>Agent pictures</span>
+          </div>
+          <div class="f"><span>Agent pictures</span>
             <${Seg} label="Agent pictures" value=${s.imageMode} onChange=${(v) => setS("imageMode", v)} options=${[["cdn", "Online"], ["local", "My own files"], ["off", "Initials only"]]} />
-            <small>Online pictures load from enka.network. Where they can't load, initials are shown.</small>
-          </label>
+            <small>${ZUI.platform.inArtifact ? "Online pictures can't load inside claude.ai, so initials are shown here. They work when you open the app from its folder or GitHub Pages."
+              : "Online pictures load from enka.network. Where they can't load, initials are shown."}</small>
+          </div>
           ${s.imageMode === "local" && html`<label class="f"><span>File name pattern</span>
             <input type="text" value=${s.localImagePattern} onChange=${(e) => setS("localImagePattern", e.currentTarget.value)} />
             <small>Relative to the app folder. Placeholders: {name} (e.g. Miyabi), {fullName}, {key}, {id}. Example: assets/agents/{name}.png</small>

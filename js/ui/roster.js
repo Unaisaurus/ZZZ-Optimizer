@@ -243,11 +243,11 @@
               <div class="mute" style="margin-bottom:6px"><b>Quick fill</b> (keeps mindscape and W-Engine)</div>
               <div class="row">${Object.entries(ZZZ.store.PRESETS).map(([pk, p]) => html`<button type="button" class="btn sm" onClick=${() => update((u) => (u.agents[k] = ZZZ.store.applyPreset(k, pk, u.agents[k])))}>${p.label}</button>`)}</div>
             </div>
-            <label class="f"><span>Mindscape</span>
+            <div class="f"><span>Mindscape</span>
               <${Seg} label="Mindscape" value=${b.m} onChange=${(v) => set((x) => (x.m = v))} options=${[0, 1, 2, 3, 4, 5, 6].map((i) => [i, "M" + i])} />
               ${limited && user.settings.noLimitedDupes && html`<small>Limited S-Rank: you don't plan to pull dupes, so the app never suggests them. Set this only if you got one anyway.</small>`}
-            </label>
-            <label class="f"><span>Level</span><${Num} label="Level" value=${b.level} min=${1} max=${60} onChange=${(v) => set((x) => (x.level = v))} /></label>
+            </div>
+            <div class="f"><span>Level</span><${Num} label="Level" value=${b.level} min=${1} max=${60} onChange=${(v) => set((x) => (x.level = v))} /></div>
             <div class="f">
               <span style="font-weight:600;color:var(--mute);font-size:14px">Skills (1–12, without Mindscape bonus levels)</span>
               ${ZZZ.SKILLS.map((s) => html`<div class="skillrow">
@@ -255,12 +255,12 @@
                 <${Num} label=${ZZZ.SKILL_LABEL[s]} value=${b.skills[s] || 1} min=${1} max=${12} onChange=${(v) => set((x) => (x.skills[s] = v))} />
               </div>`)}
             </div>
-            <label class="f"><span>Core Skill</span>
+            <div class="f"><span>Core Skill</span>
               <${Seg} label="Core Skill" value=${b.core} onChange=${(v) => set((x) => (x.core = v))} options=${ZZZ.CORE_LETTERS.map((l, i) => [i, l === "0" ? "–" : l])} />
-            </label>
-            ${hasPot && html`<label class="f"><span>Potential Awakening</span>
+            </div>
+            ${hasPot && html`<div class="f"><span>Potential Awakening</span>
               <${Seg} label="Potential" value=${b.potential || 0} onChange=${(v) => set((x) => (x.potential = v))} options=${[0, 1, 2, 3, 4, 5, 6].map((i) => [i, String(i)])} />
-            </label>`}
+            </div>`}
           </div>
 
           <div class="fields">
@@ -274,8 +274,8 @@
               ${f && html`<small>${f.engine.why}</small>`}
             </label>
             ${b.engine && b.engine.id ? html`<div class="pair">
-              <label class="f"><span>W-Engine level</span><${Num} label="W-Engine level" value=${b.engine.level || 60} min=${1} max=${60} onChange=${(v) => set((x) => (x.engine.level = v))} /></label>
-              <label class="f"><span>Refinement (phase)</span><${Seg} label="Refinement" value=${b.engine.phase || 1} onChange=${(v) => set((x) => (x.engine.phase = v))} options=${[1, 2, 3, 4, 5].map((i) => [i, String(i)])} /></label>
+              <div class="f"><span>W-Engine level</span><${Num} label="W-Engine level" value=${b.engine.level || 60} min=${1} max=${60} onChange=${(v) => set((x) => (x.engine.level = v))} /></div>
+              <div class="f"><span>Refinement (phase)</span><${Seg} label="Refinement" value=${b.engine.phase || 1} onChange=${(v) => set((x) => (x.engine.phase = v))} options=${[1, 2, 3, 4, 5].map((i) => [i, String(i)])} /></div>
             </div>` : ""}
             <div class="pair">
               <label class="f"><span>4-piece set</span>
@@ -302,14 +302,14 @@
               </label>`)}
             </div>
             <div class="pair">
-              <label class="f"><span>Disc level</span><${Num} label="Disc level" value=${disc.level == null ? 15 : disc.level} min=${0} max=${15} onChange=${(v) => set((x) => (x.discs.level = v))} /></label>
-              <label class="f"><span>Disc rarity</span><${Seg} label="Disc rarity" value=${disc.rarity || "S"} onChange=${(v) => set((x) => (x.discs.rarity = v))} options=${[["S", "S"], ["A", "A"], ["B", "B"]]} /></label>
+              <div class="f"><span>Disc level</span><${Num} label="Disc level" value=${disc.level == null ? 15 : disc.level} min=${0} max=${15} onChange=${(v) => set((x) => (x.discs.level = v))} /></div>
+              <div class="f"><span>Disc rarity</span><${Seg} label="Disc rarity" value=${disc.rarity || "S"} onChange=${(v) => set((x) => (x.discs.rarity = v))} options=${[["S", "S"], ["A", "A"], ["B", "B"]]} /></div>
             </div>
-            <label class="f"><span>Substat quality</span>
+            <div class="f"><span>Substat quality</span>
               <${Seg} label="Substat quality" value=${disc.subs || 3} onChange=${(v) => set((x) => (x.discs.subs = v))}
                 options=${[[1, "Poor"], [2, "Okay"], [3, "Good"], [4, "Great"], [5, "Godly"]]} />
               ${rb.subs && rb.subs.length ? html`<small>Wanted substats: ${rb.subs.map(statLabel).join(", ")}</small>` : ""}
-            </label>
+            </div>
           </div>
         </div>`}
 
@@ -364,8 +364,8 @@
                 <option value="">Default (${(ZZZ.D.meta.agents[k] || {}).t || m.t})</option>
                 ${["S+", "S", "A", "B", "C"].map((t) => html`<option value=${t}>${t}</option>`)}
               </select></label>
-            ${[["dps", "Main damage"], ["sub", "Off-field damage"], ["stun", "Stun"], ["sus", "Survivability"]].map(([fk, lbl]) => html`<label class="f"><span>${lbl} (${ov[fk] != null ? "yours" : "default " + (m[fk] || 0)})</span>
-              <${Num} label=${lbl} value=${ov[fk] != null ? ov[fk] : m[fk] || 0} min=${0} max=${100} step=${2} onChange=${(v) => setOv(fk, v)} /></label>`)}
+            ${[["dps", "Main damage"], ["sub", "Off-field damage"], ["stun", "Stun"], ["sus", "Survivability"]].map(([fk, lbl]) => html`<div class="f"><span>${lbl} (${ov[fk] != null ? "yours" : "default " + (m[fk] || 0)})</span>
+              <${Num} label=${lbl} value=${ov[fk] != null ? ov[fk] : m[fk] || 0} min=${0} max=${100} step=${2} onChange=${(v) => setOv(fk, v)} /></div>`)}
           </div>
           ${Object.keys(ov).length ? html`<button type="button" class="btn sm" style="margin-top:8px" onClick=${() => update((u) => delete u.metaOverrides[k])}>Reset to default ratings</button>` : ""}
         </details>
