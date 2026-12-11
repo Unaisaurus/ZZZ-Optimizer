@@ -1,0 +1,11 @@
+{
+  "name": "zzz-team-optimizer",
+  "private": true,
+  "description": "Personal Zenless Zone Zero team optimizer: best teams, challenge line-ups, upgrade costs and pull advice from your own roster.",
+  "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "test:browser": "node tests/smoke.browser.cjs",
+    "build": "node tools/build-single-file.mjs",
+    "update-data": "tools/update-data.sh"
+  }
+}

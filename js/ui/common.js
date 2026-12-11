@@ -1,0 +1,272 @@
+/*
+ * Shared UI pieces (Preact + htm, no build step): app context, small controls, avatars,
+ * cost tables, team cards and a cached "compute after paint" hook for the heavier engine calls.
+ */
+(function () {
+  "use strict";
+  const { html, createContext, useContext, useState, useEffect, useRef } = htmPreact;
+  const ZUI = (window.ZUI = window.ZUI || {});
+  const U = ZZZ.util;
+
+  const AppCtx = createContext(null);
+  const useApp = () => useContext(AppCtx);
+
+  // ---------- formatting ----------
+  const fmt = (n) => U.fmt(n);
+  const pct = (x) => Math.round(100 * x) + "%";
+  const signed = (x, d = 1) => (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(d);
+  const elOf = (k) => ZZZ.D.elements[k] || { name: k, color: "#888" };
+  const specName = (s) => (ZZZ.D.specialties[s] || { name: s }).name;
+  const agentOf = (k) => ZZZ.D.agentByKey[k];
+  const statLabel = (s) => (s && ZZZ.D.statLabels[s]) || s || "—";
+  const cls = (...xs) => xs.filter(Boolean).join(" ");
+
+  // ---------- images ----------
+  // Online pictures are probed once: until one loads, initials are shown; if the probe fails
+  // (offline, or a sandbox that blocks remote images) we never request the rest.
+  let probe = "unknown"; // unknown | ok | bad
+  let probing = false;
+  const waiters = new Set();
+  function startProbe(url) {
+    if (probing || probe !== "unknown") return;
+    probing = true;
+    const done = (st) => { if (probe !== "unknown") return; probe = st; waiters.forEach((f) => f()); waiters.clear(); };
+    const im = new Image();
+    im.onload = () => done("ok");
+    im.onerror = () => done("bad");
+    setTimeout(() => done("bad"), 8000);
+    im.src = url;
+  }
+  function avatarSrc(a, s) {
+    if (!a || !s || s.imageMode === "off") return null;
+    if (s.imageMode === "local") {
+      return (s.localImagePattern || "assets/agents/{name}.png")
+        .replace(/\{name\}/g, a.name).replace(/\{fullName\}/g, a.fullName || a.name).replace(/\{key\}/g, a.key).replace(/\{id\}/g, a.id);
+    }
+    if (!a.img || !a.img.circle) return null;
+    const url = ZZZ.D.game.meta.imageBase.enka + a.img.circle;
+    if (probe === "unknown") { startProbe(url); return null; }
+    return probe === "ok" ? url : null;
+  }
+  function initials(name) {
+    const w = String(name).split(/[\s.-]+/).filter(Boolean);
+    return (w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2)).toUpperCase();
+  }
+
+  function Avatar({ k, size = 44, off }) {
+    const app = useApp();
+    const a = agentOf(k);
+    const [bad, setBad] = useState(false);
+    const [, force] = useState(0);
+    useEffect(() => {
+      if (probe !== "unknown") return;
+      const f = () => force((x) => x + 1);
+      waiters.add(f);
+      return () => waiters.delete(f);
+    }, []);
+    if (!a) return null;
+    const src = bad ? null : avatarSrc(a, app.user.settings);
+    const style = `width:${size}px;height:${size}px;font-size:${size}px;--el:${elOf(a.element).color}`;
+    return html`<span class=${cls("av", off && "off")} style=${style} title=${a.name}>
+      ${src ? html`<img src=${src} alt="" loading="lazy" onError=${() => setBad(true)} />` : html`<b>${initials(a.name)}</b>`}
+    </span>`;
+  }
+
+  function ElTag({ el }) {
+    const e = elOf(el);
+    return html`<span class="tag el" style=${"--el:" + e.color}>${e.name}</span>`;
+  }
+  function Tier({ t }) {
+    const lv = ZZZ.TIER_ORDER[t] || 0;
+    return html`<span class=${cls("tier", lv >= 5 && "t5", lv === 4 && "t4")} title="Current meta tier">${t}</span>`;
+  }
+  function AgentTags({ k }) {
+    const a = agentOf(k);
+    return html`<span class="row" style="gap:6px">
+      <span class="tag">${a.rarity}</span><${ElTag} el=${a.element} /><span class="tag">${specName(a.specialty)}</span>
+    </span>`;
+  }
+
+  // ---------- controls ----------
+  function Num({ value, min = 0, max = 99, step = 1, onChange, label, width }) {
+    const [txt, setTxt] = useState(String(value));
+    useEffect(() => setTxt(String(value)), [value]);
+    const commit = (v) => {
+      const n = Math.round(Number(v));
+      if (Number.isFinite(n)) onChange(U.clamp(n, min, max));
+      else setTxt(String(value));
+    };
+    return html`<span class="num" role="group" aria-label=${label}>
+      <button type="button" aria-label=${"Decrease " + (label || "")} disabled=${value <= min} onClick=${() => onChange(U.clamp(value - step, min, max))}>−</button>
+      <input type="number" inputmode="numeric" min=${min} max=${max} value=${txt} aria-label=${label}
+        style=${width ? `width:${width}px` : ""}
+        onInput=${(e) => { setTxt(e.currentTarget.value); const n = Number(e.currentTarget.value); if (e.currentTarget.value !== "" && Number.isFinite(n) && n >= min && n <= max) onChange(Math.round(n)); }}
+        onBlur=${(e) => commit(e.currentTarget.value)} />
+      <button type="button" aria-label=${"Increase " + (label || "")} disabled=${value >= max} onClick=${() => onChange(U.clamp(value + step, min, max))}>+</button>
+    </span>`;
+  }
+
+  /** Segmented single choice. options: [[value, label, title?], ...] */
+  function Seg({ options, value, onChange, label }) {
+    return html`<span class="seg" role="group" aria-label=${label}>
+      ${options.map(([v, l, t]) => html`<button type="button" aria-pressed=${String(v === value)} title=${t || ""} onClick=${() => onChange(v)}>${l}</button>`)}
+    </span>`;
+  }
+
+  function Check({ checked, onChange, children }) {
+    return html`<label class="chk"><input type="checkbox" checked=${!!checked} onChange=${(e) => onChange(e.currentTarget.checked)} />${children}</label>`;
+  }
+
+  function Bar({ v, ink }) {
+    return html`<div class=${cls("bar", ink && "ink")}><i style=${`width:${Math.round(100 * U.clamp(v, 0, 1))}%`}></i></div>`;
+  }
+
+  function AgentSelect({ value, onChange, keys, placeholder = "Choose an agent", label }) {
+    const D = ZZZ.D;
+    const list = (keys || D.agents.map((a) => a.key)).map(agentOf).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
+    return html`<select value=${value || ""} aria-label=${label || placeholder} onChange=${(e) => onChange(e.currentTarget.value || null)}>
+      <option value="">${placeholder}</option>
+      ${list.map((a) => html`<option value=${a.key}>${a.name}</option>`)}
+    </select>`;
+  }
+
+  // ---------- costs ----------
+  function CostTable({ cost, compact }) {
+    const rows = ZZZ.costs.rows(cost);
+    if (!rows.length) return html`<p class="mute">Nothing to spend.</p>`;
+    if (compact) {
+      const d = rows.find((r) => r.name === "Dennies");
+      const rest = rows.filter((r) => r.name !== "Dennies");
+      return html`<span class="mute">${d ? fmt(d.count) + " Dennies" : "No Dennies"}${rest.length ? ` · ${rest.length} other item${rest.length > 1 ? "s" : ""}` : ""}</span>`;
+    }
+    return html`<table class="cost">
+      <tbody>${rows.map((r) => html`<tr><td>${r.name}${r.note ? html` <small>(${r.note})</small>` : ""}</td><td class="n">${fmt(r.count)}</td></tr>`)}</tbody>
+    </table>`;
+  }
+
+  // ---------- teams ----------
+  function MemberList({ members, carry, size = 40, owned }) {
+    return html`<span class="members">
+      ${members.map((k) => {
+        const a = agentOf(k);
+        const missing = owned && !owned.has(k);
+        return html`<span class=${cls("member", k === carry && "carry", missing && "missing")}>
+          <${Avatar} k=${k} size=${size} off=${missing} /><span class="nmx">${a ? a.name : k}</span>
+        </span>`;
+      })}
+    </span>`;
+  }
+
+  function multLabel(m) { return (m >= 1 ? "+" : "−") + Math.abs(Math.round((m - 1) * 100)) + "%"; }
+
+  /** A team result from ZZZ.team.evaluate(), expandable. */
+  function TeamCard({ ev, rank, owned, extra, open: open0, bangboo }) {
+    const app = useApp();
+    const [open, setOpen] = useState(!!open0);
+    const bb = bangboo || (ev.bangboo && ev.bangboo[0]);
+    const ownsBangboo = ZZZ.store.ownedBangboo(app.user).length > 0;
+    return html`<div class="team">
+      <div class="line" role="button" tabindex="0" aria-expanded=${String(open)}
+        onClick=${() => setOpen(!open)} onKeyDown=${(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(!open); } }}>
+        <span class="rank">${rank != null ? "#" + rank : ""}</span>
+        <div>
+          <${MemberList} members=${ev.members} carry=${ev.carry} owned=${owned} />
+          <div class="mute" style="margin-top:4px">
+            ${ev.dtype ? ZZZ.DTYPE_LABEL[ev.dtype] : "No damage dealer"} · team fit ${pct(ev.fit || 0)}
+            ${bb ? html` · Bangboo: ${bb.name}${ownsBangboo && !bb.owned ? " (not owned)" : ""}` : ""}
+            ${ev.warnings.length ? html` · <span class="warn">${ev.warnings.length} warning${ev.warnings.length > 1 ? "s" : ""}</span>` : ""}
+          </div>
+          ${extra || ""}
+        </div>
+        <span class="score" title="Team score (100 ≈ a fully built top team)">${Math.round(ev.score)}</span>
+      </div>
+      ${open && html`<${TeamDetails} ev=${ev} />`}
+    </div>`;
+  }
+
+  function TeamDetails({ ev }) {
+    return html`<div class="explain">
+      ${ev.lines.map((l) => html`<div class="l">
+        <span>${l.label}${l.detail ? html` <small>— ${l.detail}</small>` : ""}</span>
+        <b>${l.kind === "carry" || l.kind === "sec" ? Math.round(l.value) : l.kind === "fit" ? pct(l.mult) : l.mult != null ? multLabel(l.mult) : ""}</b>
+      </div>`)}
+      ${ev.warnings.map((w) => html`<div class="warn">⚠ ${w}</div>`)}
+      ${ev.bangboo && ev.bangboo.length ? html`<div class="bb"><b>Bangboo picks:</b> ${ev.bangboo.slice(0, 3).map((b, i) => html`${i ? ", " : ""}${b.name}${b.why ? html` <small>(${b.why}${b.owned ? ", owned" : ""})</small>` : ""}`)}</div>` : ""}
+    </div>`;
+  }
+
+  // ---------- deferred, cached computations ----------
+  const cache = new Map();
+  /**
+   * Run fn() after the current paint (so a spinner can show) and cache the result by key.
+   * Returns { loading, data, error }; data from the previous key is kept while loading.
+   */
+  function useCompute(key, fn) {
+    const [st, setSt] = useState(() => (cache.has(key) ? { loading: false, data: cache.get(key), key } : { loading: true, data: null, key: null }));
+    const fnRef = useRef(fn);
+    fnRef.current = fn;
+    useEffect(() => {
+      if (cache.has(key)) { setSt({ loading: false, data: cache.get(key), key }); return; }
+      let alive = true;
+      setSt((s) => ({ loading: true, data: s.data, key: s.key }));
+      const t = setTimeout(() => {
+        try {
+          const data = fnRef.current();
+          cache.set(key, data);
+          if (cache.size > 12) cache.delete(cache.keys().next().value);
+          if (alive) setSt({ loading: false, data, key });
+        } catch (e) {
+          console.error(e);
+          if (alive) setSt({ loading: false, data: null, error: e, key });
+        }
+      }, 20);
+      return () => { alive = false; clearTimeout(t); };
+    }, [key]);
+    // `fresh`: the data belongs to the current key (not a previous result shown while loading)
+    return Object.assign({}, st, { fresh: st.key === key && !st.loading });
+  }
+
+  function Loading({ text }) {
+    return html`<p class="mute" role="status"><span class="spin"></span> ${text || "Crunching team combinations…"}</p>`;
+  }
+  function ErrorNote({ error }) {
+    return html`<div class="note" role="alert"><b>Something went wrong.</b> <span class="mute">${String((error && error.message) || error)}</span></div>`;
+  }
+
+  /** Copy text to the clipboard, falling back to selecting a textarea. */
+  async function copyText(text, ta) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* fall through */ }
+    if (ta) { ta.focus(); ta.select(); try { return document.execCommand("copy"); } catch (e) { return false; } }
+    return false;
+  }
+
+  /** Platform features of a claude.ai artifact, resolved in the background (null elsewhere). */
+  const platform = { downloads: null };
+  try {
+    if (window.claude && typeof window.claude.use === "function")
+      window.claude.use("downloads").then((d) => { platform.downloads = d; }, () => {});
+  } catch (e) { /* not in an artifact */ }
+
+  /** Offer a text file: the artifact's downloads capability, else a normal browser download. */
+  async function saveFile(filename, text) {
+    if (platform.downloads) {
+      try { await platform.downloads.save({ filename, data: text }); return "saved"; }
+      catch (e) { return e && e.code === "declined" ? "declined" : "failed"; }
+    }
+    try {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      return "saved";
+    } catch (e) { return "failed"; }
+  }
+
+  Object.assign(ZUI, {
+    platform, saveFile,
+    AppCtx, useApp, fmt, pct, signed, elOf, specName, agentOf, statLabel, cls, avatarSrc, initials,
+    Avatar, ElTag, Tier, AgentTags, Num, Seg, Check, Bar, AgentSelect, CostTable, MemberList, TeamCard, TeamDetails,
+    useCompute, Loading, ErrorNote, copyText, multLabel,
+  });
+})();

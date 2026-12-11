@@ -1,0 +1,6 @@
+# fetched by tools/update-data.sh
+.sources/
+# built by tools/build-single-file.mjs
+dist/
+node_modules/
+.DS_Store
