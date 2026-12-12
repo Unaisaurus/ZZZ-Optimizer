@@ -6,7 +6,46 @@
   "use strict";
   const { html, useState, useRef } = htmPreact;
   const ZUI = window.ZUI;
-  const { useApp, Num, Seg, Check, copyText } = ZUI;
+  const { useApp, Num, Seg, Check, Pic, copyText, assetSrc, akey, matSrc } = ZUI;
+
+  /** What the built-in pictures cover (tools/import-images.py writes the same list to assets/MISSING.md). */
+  function pictureCoverage() {
+    const D = ZZZ.D, T = D.costs;
+    const agents = D.agents.filter((a) => !a.custom);
+    const rows = [];
+    const add = (label, names, has) => { const uniq = [...new Set(names)]; rows.push({ label, total: uniq.length, missing: uniq.filter((n) => !has(n)) }); };
+    add("Agent portraits", agents.map((a) => a.name), (n) => assetSrc("agents", agents.find((a) => a.name === n).key));
+    add("W-Engines", D.engines.map((e) => e.name), (n) => assetSrc("engines", D.engines.find((e) => e.name === n).id));
+    add("Drive Disc sets", D.discSets.map((d) => d.name), (n) => assetSrc("discs", D.discSets.find((d) => d.name === n).id));
+    add("Bangboo", D.bangboo.map((b) => b.name), (n) => assetSrc("bangboo", D.bangboo.find((b) => b.name === n).id));
+    add("Factions", agents.map((a) => a.faction).filter(Boolean), (n) => assetSrc("factions", akey(n)));
+    // every material a cost table can show, with the agents that need the agent-specific ones
+    const who = new Map();
+    const need = (name, agent) => { if (!name) return; if (!who.has(name)) who.set(name, []); if (agent) who.get(name).push(agent); };
+    ["Dennies", "Hamster Cage Pass", "Polychrome", "Master Tape", "Encrypted Master Tape"].forEach((n) => need(n));
+    Object.values(T.expItems || {}).forEach((list) => list.forEach(([n]) => need(n)));
+    [T.chipNames, T.sealNames, T.componentNames].forEach((g) => Object.values(g || {}).forEach((names) => names.forEach((n) => need(n))));
+    agents.forEach((a) => a.mats && ["expert", "boss", "potential"].forEach((f) => need(a.mats[f], a.name)));
+    const mats = { label: "Materials and currencies", total: who.size, missing: [] };
+    for (const [n, list] of who) if (!matSrc(n)) mats.missing.push(n + (list.length ? ` (${list.join(", ")})` : ""));
+    rows.push(mats);
+    add("Boss portraits", D.enemies.filter((e) => e.tier === "boss").map((e) => e.name), (n) => assetSrc("bosses", akey(n)));
+    add("Elite enemy portraits", D.enemies.filter((e) => e.tier !== "boss").map((e) => e.name), (n) => assetSrc("bosses", akey(n)));
+    return rows;
+  }
+
+  function PictureReport() {
+    const rows = pictureCoverage();
+    return html`<div class="picrep">
+      <p class="mute">The built-in pictures come from your "ZZZ Useful pngs" folder, made small (WebP) so the app stays fast.
+        To add or replace some, put the files in that folder (same names as the others), download it, and run${" "}
+        <code>python3 tools/import-images.py "path/to/ZZZ Useful pngs"</code>${" "}in the app folder. It rebuilds the pictures
+        and writes this list to <code>assets/MISSING.md</code>. Anything without a picture just shows its name.</p>
+      <table class="cost"><tbody>${rows.map((r) => html`<tr><td>${r.label}</td><td class="n">${r.total - r.missing.length} / ${r.total}</td></tr>`)}</tbody></table>
+      ${rows.filter((r) => r.missing.length).map((r) => html`<p><b>Missing ${r.label.toLowerCase()} (${r.missing.length}):</b> ${r.missing.join(", ")}</p>`)}
+      <p><b>Not used yet:</b> agent splash arts and skins, W-Engine splash arts (the app has no full-size art view), and Mindscape Cinema art (your folder only has the background so far).</p>
+    </div>`;
+  }
 
   const CUSTOM_TEMPLATE = [{
     key: "new-agent", name: "New Agent", rarity: "S", element: "fire", specialty: "attack", faction: "", banner: "limited",
@@ -44,6 +83,7 @@
     const [customTxt, setCustomTxt] = useState(() => JSON.stringify(user.customAgents.length ? user.customAgents : CUSTOM_TEMPLATE, null, 2));
     const [customMsg, setCustomMsg] = useState(null);
     const [confirmReset, setConfirmReset] = useState(false);
+    const [picsOpen, setPicsOpen] = useState(false);
     const exportTxt = ZZZ.store.exportJSON(user);
     const meta = ZZZ.D.game.meta;
 
@@ -120,10 +160,14 @@
           <div class="f"><span>Theme</span>
             <${Seg} label="Theme" value=${s.theme || "auto"} onChange=${(v) => setS("theme", v)} options=${[["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]]} />
           </div>
-          <div class="f"><span>Agent pictures</span>
-            <${Seg} label="Agent pictures" value=${s.imageMode} onChange=${(v) => setS("imageMode", v)} options=${[["cdn", "Online"], ["local", "My own files"], ["off", "Initials only"]]} />
-            <small>${ZUI.platform.inArtifact ? "Online pictures can't load inside claude.ai, so initials are shown here. They work when you open the app from its folder or GitHub Pages."
-              : "Online pictures load from enka.network. Where they can't load, initials are shown."}</small>
+          <div class="f"><span>Pictures</span>
+            <${Seg} label="Pictures" value=${s.imageMode} onChange=${(v) => setS("imageMode", v)}
+              options=${[["bundled", "Built-in"], ["online", "Online portraits"], ["local", "My own portraits"], ["off", "Off"]]} />
+            <small>${s.imageMode === "off" ? "No pictures: agents show initials and everything else just its name."
+              : s.imageMode === "online" ? (ZUI.platform.inArtifact ? "Online portraits can't load inside claude.ai, so initials are shown here. Icons still use the built-in set."
+                : "Agent portraits load from enka.network (initials where they can't). Icons still use the built-in set.")
+              : s.imageMode === "local" ? "Agent portraits come from files in the app folder (pattern below). Icons still use the built-in set."
+              : "Pictures that come with the app (from your Drive folder). They work everywhere, claude.ai included."}</small>
           </div>
           ${s.imageMode === "local" && html`<label class="f"><span>File name pattern</span>
             <input type="text" value=${s.localImagePattern} onChange=${(e) => setS("localImagePattern", e.currentTarget.value)} />
@@ -159,7 +203,12 @@
         </div>
       </div>
 
-      <details style="margin-top:18px">
+      <details style="margin-top:18px" onToggle=${(e) => setPicsOpen(e.currentTarget.open)}>
+        <summary>Pictures: what's included and what's missing</summary>
+        ${picsOpen && html`<${PictureReport} />`}
+      </details>
+
+      <details>
         <summary>Custom agents (for a new patch before the data file is updated)</summary>
         <p class="mute">Add agents the data file doesn't have yet. The proper fix is updating <code>data/game-data.js</code> (see the README); this is the quick in-app way.</p>
         <textarea style="min-height:260px" value=${customTxt} onInput=${(e) => setCustomTxt(e.currentTarget.value)} aria-label="Custom agents JSON"></textarea>

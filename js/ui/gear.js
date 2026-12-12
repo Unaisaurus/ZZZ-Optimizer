@@ -5,7 +5,7 @@
   "use strict";
   const { html, useState } = htmPreact;
   const ZUI = window.ZUI;
-  const { useApp, Num, Seg, Check, cls, specName } = ZUI;
+  const { useApp, Num, Seg, Check, Pic, RankTag, cls, specName } = ZUI;
 
   function GearTab() {
     const [view, setView] = useState("engines");
@@ -56,7 +56,7 @@
         </div>
         <div class="chips">
           <button type="button" class="chip" aria-pressed=${String(!spec)} onClick=${() => setSpec("")}>All Specialties</button>
-          ${Object.entries(D.specialties).map(([k, s]) => html`<button type="button" class="chip" aria-pressed=${String(spec === k)} onClick=${() => setSpec(spec === k ? "" : k)}>${s.name}</button>`)}
+          ${Object.entries(D.specialties).map(([k, s]) => html`<button type="button" class="chip" aria-pressed=${String(spec === k)} onClick=${() => setSpec(spec === k ? "" : k)}><${Pic} cat="specialties" k=${k} size=${18} class="bd" />${s.name}</button>`)}
         </div>
       </div>
       <div class="scroll"><table class="stack">
@@ -68,9 +68,9 @@
             const count = Math.max((inv && inv.count) || 0, eq.length);
             const sigKey = D.signatureOf[e.id];
             return html`<tr key=${e.id}>
-              <td data-l="W-Engine"><b>${e.name}</b>${sigKey ? html`<br /><small>Signature of ${ZZZ.agentName(sigKey)}</small>` : ""}</td>
-              <td data-l="Rarity">${e.rarity}</td>
-              <td data-l="Specialty">${specName(e.specialty)}</td>
+              <td data-l="W-Engine"><span class="mat"><${Pic} cat="engines" k=${e.id} size=${40} /><span><b>${e.name}</b>${sigKey ? html`<br /><small>Signature of ${ZZZ.agentName(sigKey)}</small>` : ""}</span></span></td>
+              <td data-l="Rarity"><${RankTag} r=${e.rarity} /></td>
+              <td data-l="Specialty"><span class="mat" style="gap:6px"><${Pic} cat="specialties" k=${e.specialty} size=${18} class="bd" />${specName(e.specialty)}</span></td>
               <td data-l="Copies"><${Num} label=${"Copies of " + e.name} value=${count} min=${0} max=${9} onChange=${(v) => setCount(e.id, Math.max(v, 0))} /></td>
               <td data-l="Refinement">${count > 0 ? html`<${Seg} label="Refinement" value=${(inv && inv.phase) || 1} onChange=${(v) => setPhase(e.id, v)} options=${[1, 2, 3, 4, 5].map((i) => [i, String(i)])} />` : ""}</td>
               <td data-l="Equipped by">${eq.map((k) => ZZZ.agentName(k)).join(", ")}</td>
@@ -100,8 +100,8 @@
           const st = user.bangboo[b.id] || {};
           const rule = b.rule && b.rule.text ? b.rule.text.replace(/^Additional Ability\s*/i, "") : "No Additional Ability condition";
           return html`<div class=${cls("card")} key=${b.id} style="display:grid;gap:6px">
-            <div class="row" style="justify-content:space-between">
-              <b>${b.name}</b><span class="tag">${b.rarity}-Rank</span>
+            <div class="row" style="justify-content:space-between;flex-wrap:nowrap">
+              <span class="mat"><${Pic} cat="bangboo" k=${b.id} size=${48} /><b>${b.name}</b></span><${RankTag} r=${b.rarity} cat="bangbooRanks" text=${b.rarity + "-Rank"} />
             </div>
             <small class="mute">${rule}</small>
             <${Check} checked=${!!st.owned} onChange=${(v) => set(b.id, { owned: v })}>Owned</${Check}>

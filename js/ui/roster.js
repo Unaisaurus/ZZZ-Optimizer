@@ -7,7 +7,7 @@
   "use strict";
   const { html, useState, useEffect, useRef, useMemo } = htmPreact;
   const ZUI = window.ZUI;
-  const { useApp, Avatar, ElTag, Tier, Num, Seg, Check, Bar, CostTable, cls, fmt, pct, elOf, specName, agentOf, statLabel } = ZUI;
+  const { useApp, Avatar, ElTag, RankTag, AgentTags, StatIcon, WithPic, Pic, Tier, Num, Seg, Check, Bar, CostTable, cls, fmt, pct, elOf, specName, agentOf, statLabel, akey, assetSrc, picsOn } = ZUI;
 
   const SORTS = [["owned", "Owned first"], ["tier", "Meta tier"], ["build", "Build"], ["new", "Newest"], ["name", "Name"]];
 
@@ -103,10 +103,10 @@
           </select>
         </div>
         <div class="chips" aria-label="Filter by attribute">
-          ${Object.entries(D.elements).map(([k, e]) => html`<button type="button" class="chip el" style=${"--el:" + e.color} aria-pressed=${String(els.includes(k))} onClick=${() => toggleIn(els, setEls, k)}>${e.name}</button>`)}
+          ${Object.entries(D.elements).map(([k, e]) => html`<button type="button" class="chip el" style=${"--el:" + e.color} aria-pressed=${String(els.includes(k))} onClick=${() => toggleIn(els, setEls, k)}><${Pic} cat="elements" k=${k} size=${18} class="bd" />${e.name}</button>`)}
         </div>
         <div class="chips" aria-label="Filter by specialty">
-          ${Object.entries(D.specialties).map(([k, s]) => html`<button type="button" class="chip" aria-pressed=${String(specs.includes(k))} onClick=${() => toggleIn(specs, setSpecs, k)}>${s.name}</button>`)}
+          ${Object.entries(D.specialties).map(([k, s]) => html`<button type="button" class="chip" aria-pressed=${String(specs.includes(k))} onClick=${() => toggleIn(specs, setSpecs, k)}><${Pic} cat="specialties" k=${k} size=${18} class="bd" />${s.name}</button>`)}
         </div>
       </div>
       <div class="roster">
@@ -119,7 +119,7 @@
             <${Avatar} k=${a.key} size=${48} off=${!own} />
             <span>
               <span class="nm">${a.name}</span>
-              <span class="row" style="gap:4px;margin-top:3px"><${Tier} t=${D.agentMeta[a.key].t} /><span class="tag">${a.rarity}</span><${ElTag} el=${a.element} /></span>
+              <span class="row" style="gap:4px;margin-top:3px"><${Tier} t=${D.agentMeta[a.key].t} /><${RankTag} r=${a.rarity} /><${ElTag} el=${a.element} variant=${a.elementVariant} compact=${true} /><${Pic} cat="specialties" k=${a.specialty} size=${20} class="bd" title=${specName(a.specialty)} alt=${specName(a.specialty)} /></span>
             </span>
             <span class="sub">
               ${own && f ? html`<b style="font-size:14px">M${b.m}</b><${Bar} v=${Math.min(1, f.B)} /><small>${Math.round(100 * f.B)}%</small>`
@@ -220,8 +220,9 @@
           <div class="t">
             <h2>${a.name}</h2>
             <div class="row" style="gap:6px;margin-top:6px">
-              <${Tier} t=${m.t} /><span class="tag">${a.rarity}-Rank</span><${ElTag} el=${a.element} /><span class="tag">${specName(a.specialty)}</span>
-              ${a.faction && html`<span class="tag">${a.faction}</span>`}
+              <${Tier} t=${m.t} /><${AgentTags} k=${k} />
+              ${(a.hitTypes || []).map((h) => html`<span class="tag" title="Hit type"><${Pic} cat="hit" k=${h} size=${18} />${h}</span>`)}
+              ${a.faction && html`<span class="tag"><${Pic} cat="factions" k=${akey(a.faction)} size=${18} class="bd" />${a.faction}</span>`}
             </div>
           </div>
           <button type="button" class="btn" ref=${closeRef} onClick=${onClose}>Close</button>
@@ -251,12 +252,13 @@
             <div class="f">
               <span style="font-weight:600;color:var(--mute);font-size:14px">Skills (1–12, without Mindscape bonus levels)</span>
               ${ZZZ.SKILLS.map((s) => html`<div class="skillrow">
-                <span>${ZZZ.SKILL_LABEL[s]} ${(sp.first || []).includes(s) ? html`<span class="tag" title="Level these first">key</span>` : (sp.second || []).includes(s) ? html`<small>next</small>` : ""}</span>
+                <span class="sk"><${Pic} cat="skills" k=${s} size=${24} />${s === "chain" ? html`<${Pic} cat="skills" k="ultimate" size=${24} />` : ""}${ZZZ.SKILL_LABEL[s]} ${(sp.first || []).includes(s) ? html`<span class="tag" title="Level these first">key</span>` : (sp.second || []).includes(s) ? html`<small>next</small>` : ""}</span>
                 <${Num} label=${ZZZ.SKILL_LABEL[s]} value=${b.skills[s] || 1} min=${1} max=${12} onChange=${(v) => set((x) => (x.skills[s] = v))} />
               </div>`)}
             </div>
-            <div class="f"><span>Core Skill</span>
-              <${Seg} label="Core Skill" value=${b.core} onChange=${(v) => set((x) => (x.core = v))} options=${ZZZ.CORE_LETTERS.map((l, i) => [i, l === "0" ? "–" : l])} />
+            <div class="f"><span class="sk"><${Pic} cat="skills" k="core" size=${24} />Core Skill</span>
+              <${Seg} label="Core Skill" value=${b.core} onChange=${(v) => set((x) => (x.core = v))}
+                options=${ZZZ.CORE_LETTERS.map((l, i) => [i, l === "0" ? "–" : picsOn(app) && assetSrc("core", l) ? html`<${Pic} cat="core" k=${l} size=${24} alt=${l} />` : l])} />
             </div>
             ${hasPot && html`<div class="f"><span>Potential Awakening</span>
               <${Seg} label="Potential" value=${b.potential || 0} onChange=${(v) => set((x) => (x.potential = v))} options=${[0, 1, 2, 3, 4, 5, 6].map((i) => [i, String(i)])} />
@@ -265,12 +267,13 @@
 
           <div class="fields">
             <label class="f"><span>W-Engine</span>
+              <${WithPic} src=${b.engine && b.engine.id && assetSrc("engines", b.engine.id)} size=${44}>
               <select value=${b.engine && b.engine.id ? String(b.engine.id) : ""} onChange=${(e) => set((x) => (x.engine = Object.assign({}, x.engine, { id: e.currentTarget.value ? Number(e.currentTarget.value) : null })))}>
                 <option value="">None</option>
                 ${engineGroups(k, user).map(([label, rows]) => html`<optgroup label=${label}>
                   ${rows.map((r) => html`<option value=${String(r.e.id)}>${r.e.name} (${r.e.rarity}) · fit ${pct(r.fit)}${r.own ? " · owned" : ""}</option>`)}
                 </optgroup>`)}
-              </select>
+              </select></${WithPic}>
               ${f && html`<small>${f.engine.why}</small>`}
             </label>
             ${b.engine && b.engine.id ? html`<div class="pair">
@@ -279,22 +282,24 @@
             </div>` : ""}
             <div class="pair">
               <label class="f"><span>4-piece set</span>
+                <${WithPic} src=${disc.four && assetSrc("discs", disc.four)} size=${36}>
                 <select value=${disc.four ? String(disc.four) : ""} onChange=${(e) => set((x) => (x.discs.four = e.currentTarget.value ? Number(e.currentTarget.value) : null))}>
                   <option value="">None / mixed</option>
                   ${four.recList.length ? html`<optgroup label="Recommended">${four.recList.map((d) => html`<option value=${String(d.id)}>★ ${d.name}</option>`)}</optgroup>` : ""}
                   <optgroup label="All sets">${four.rest.map((d) => html`<option value=${String(d.id)}>${d.name}</option>`)}</optgroup>
-                </select>
+                </select></${WithPic}>
               </label>
               <label class="f"><span>2-piece set</span>
+                <${WithPic} src=${disc.two && assetSrc("discs", disc.two)} size=${36}>
                 <select value=${disc.two ? String(disc.two) : ""} onChange=${(e) => set((x) => (x.discs.two = e.currentTarget.value ? Number(e.currentTarget.value) : null))}>
                   <option value="">None / mixed</option>
                   ${two.recList.length ? html`<optgroup label="Recommended">${two.recList.map((d) => html`<option value=${String(d.id)}>★ ${d.name}</option>`)}</optgroup>` : ""}
                   <optgroup label="All sets">${two.rest.map((d) => html`<option value=${String(d.id)}>${d.name}</option>`)}</optgroup>
-                </select>
+                </select></${WithPic}>
               </label>
             </div>
             <div class="pair">
-              ${[4, 5, 6].map((slot) => html`<label class="f"><span>Disc ${slot} main stat</span>
+              ${[4, 5, 6].map((slot) => html`<label class="f"><span class="sk">Disc ${slot} main stat${disc["m" + slot] ? html` <${StatIcon} s=${disc["m" + slot]} size=${16} />` : ""}</span>
                 <select value=${disc["m" + slot] || ""} onChange=${(e) => set((x) => (x.discs["m" + slot] = e.currentTarget.value || null))}>
                   <option value="">Not set</option>
                   ${mains(slot).map((st) => html`<option value=${st}>${recMain(slot).includes(st) ? "★ " : ""}${statLabel(st)}</option>`)}
@@ -308,7 +313,7 @@
             <div class="f"><span>Substat quality</span>
               <${Seg} label="Substat quality" value=${disc.subs || 3} onChange=${(v) => set((x) => (x.discs.subs = v))}
                 options=${[[1, "Poor"], [2, "Okay"], [3, "Good"], [4, "Great"], [5, "Godly"]]} />
-              ${rb.subs && rb.subs.length ? html`<small>Wanted substats: ${rb.subs.map(statLabel).join(", ")}</small>` : ""}
+              ${rb.subs && rb.subs.length ? html`<small>Wanted substats: ${rb.subs.map((st) => html`<span class="st"><${StatIcon} s=${st} size=${14} />${statLabel(st)}</span>`)}</small>` : ""}
             </div>
           </div>
         </div>`}

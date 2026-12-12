@@ -21,6 +21,33 @@
   const statLabel = (s) => (s && ZZZ.D.statLabels[s]) || s || "—";
   const cls = (...xs) => xs.filter(Boolean).join(" ");
 
+  // ---------- bundled pictures ----------
+  // data/assets.js is made by tools/import-images.py from the "ZZZ Useful pngs" folder:
+  // { base, agents: { key: file }, engines: { id: file }, materials: { akey(name): file }, ... }.
+  const akey = (s) => String(s == null ? "" : s).normalize("NFKD").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "");
+  function assetSrc(cat, key) {
+    const m = window.ZZZ_ASSETS;
+    const rel = m && cat && m[cat] && key != null ? m[cat][key] : null;
+    return rel ? (m.base || "") + rel : null;
+  }
+  const matSrc = (name) => assetSrc("materials", akey(name));
+  const picsOn = (app) => !app || app.user.settings.imageMode !== "off";
+
+  /**
+   * A bundled picture, or nothing when there is none or pictures are off. `glyph` is for white
+   * artwork (stat and menu icons): CSS darkens it on light backgrounds. (A CSS mask would follow
+   * the text color exactly, but masks don't load when the app is opened as a file.)
+   */
+  function Pic({ cat, k, src: src0, size = 18, w, alt = "", title, class: c, glyph }) {
+    const app = useApp();
+    const src = src0 || assetSrc(cat, k);
+    if (!src || !picsOn(app)) return null;
+    const box = `width:${w || size}px;height:${size}px`;
+    // a file that's gone (or a copy without the pictures folder) hides instead of showing a broken image
+    return html`<img class=${cls("pic", glyph && "glyph", c)} src=${src} style=${box} alt=${alt} title=${title} loading="lazy" decoding="async" draggable="false"
+      onError=${(e) => (e.currentTarget.style.display = "none")} onLoad=${(e) => (e.currentTarget.style.display = "")} />`;
+  }
+
   // ---------- images ----------
   // Online pictures are probed once: until one loads, initials are shown; if the probe fails
   // (offline, or a sandbox that blocks remote images) we never request the rest.
@@ -38,11 +65,13 @@
     im.src = url;
   }
   function avatarSrc(a, s) {
-    if (!a || !s || s.imageMode === "off") return null;
-    if (s.imageMode === "local") {
+    const mode = (s && s.imageMode) || "bundled";
+    if (!a || mode === "off") return null;
+    if (mode === "local") {
       return (s.localImagePattern || "assets/agents/{name}.png")
         .replace(/\{name\}/g, a.name).replace(/\{fullName\}/g, a.fullName || a.name).replace(/\{key\}/g, a.key).replace(/\{id\}/g, a.id);
     }
+    if (mode === "bundled") { const b = assetSrc("agents", a.key); if (b) return b; } // newer agents fall back to online
     if (!a.img || !a.img.circle || platform.inArtifact) return null; // claude.ai blocks remote images
     const url = ZZZ.D.game.meta.imageBase.enka + a.img.circle;
     if (probe === "unknown") { startProbe(url); return null; }
@@ -72,9 +101,31 @@
     </span>`;
   }
 
-  function ElTag({ el }) {
+  /** Attribute tag; `compact` shows only the icon (when there is one), with the name as its label. */
+  function ElTag({ el, variant, compact }) {
+    const app = useApp();
     const e = elOf(el);
-    return html`<span class="tag el" style=${"--el:" + e.color}>${e.name}</span>`;
+    const src = picsOn(app) && ((variant && assetSrc("elements", akey(variant))) || assetSrc("elements", el));
+    const name = variant ? e.name + " · " + variant : e.name;
+    if (src && compact) return html`<span class="tag rk" title=${name}><${Pic} src=${src} size=${20} class="bd" alt=${name} /></span>`;
+    return html`<span class=${cls("tag el", src && "has-pic")} style=${"--el:" + e.color} title=${variant ? name : undefined}>
+      ${src && html`<${Pic} src=${src} size=${16} class="bd" />`}${e.name}</span>`;
+  }
+  /** Rarity as the game's rank badge (the letter when there is no picture). */
+  function RankTag({ r, cat = "ranks", text }) {
+    const app = useApp();
+    const src = picsOn(app) && assetSrc(cat, r);
+    return html`<span class=${cls("tag", src && "rk")} title=${r + "-Rank"}>${src ? html`<${Pic} src=${src} size=${18} alt=${r + "-Rank"} />` : text || r}</span>`;
+  }
+  /** A stat's icon: white artwork follows the text color; attribute damage uses the attribute icon. */
+  function StatIcon({ s, size = 16 }) {
+    const src = assetSrc("stats", s);
+    if (!src) return null;
+    return src.includes("elements/") ? html`<${Pic} src=${src} size=${size} class="bd" />` : html`<${Pic} src=${src} size=${size} glyph=${true} />`;
+  }
+  /** A select with the chosen item's picture beside it. */
+  function WithPic({ src, size = 40, children }) {
+    return html`<span class="withpic">${src ? html`<${Pic} src=${src} size=${size} />` : ""}${children}</span>`;
   }
   function Tier({ t }) {
     const lv = ZZZ.TIER_ORDER[t] || 0;
@@ -83,7 +134,9 @@
   function AgentTags({ k }) {
     const a = agentOf(k);
     return html`<span class="row" style="gap:6px">
-      <span class="tag">${a.rarity}</span><${ElTag} el=${a.element} /><span class="tag">${specName(a.specialty)}</span>
+      <${RankTag} r=${a.rarity} />
+      <${ElTag} el=${a.element} variant=${a.elementVariant} />
+      <span class="tag"><${Pic} cat="specialties" k=${a.specialty} size=${16} class="bd" />${specName(a.specialty)}</span>
     </span>`;
   }
 
@@ -137,10 +190,10 @@
     if (compact) {
       const d = rows.find((r) => r.name === "Dennies");
       const rest = rows.filter((r) => r.name !== "Dennies");
-      return html`<span class="mute">${d ? fmt(d.count) + " Dennies" : "No Dennies"}${rest.length ? ` · ${rest.length} other item${rest.length > 1 ? "s" : ""}` : ""}</span>`;
+      return html`<span class="mute">${d ? html`<${Pic} src=${matSrc("Dennies")} size=${18} class="inl" />` : ""}${d ? fmt(d.count) + " Dennies" : "No Dennies"}${rest.length ? ` · ${rest.length} other item${rest.length > 1 ? "s" : ""}` : ""}</span>`;
     }
     return html`<table class="cost">
-      <tbody>${rows.map((r) => html`<tr><td>${r.name}${r.note ? html` <small>(${r.note})</small>` : ""}</td><td class="n">${fmt(r.count)}</td></tr>`)}</tbody>
+      <tbody>${rows.map((r) => html`<tr><td><span class="mat"><${Pic} src=${matSrc(r.name)} size=${26} /><span>${r.name}${r.note ? html` <small>(${r.note})</small>` : ""}</span></span></td><td class="n">${fmt(r.count)}</td></tr>`)}</tbody>
     </table>`;
   }
 
@@ -173,7 +226,7 @@
           <${MemberList} members=${ev.members} carry=${ev.carry} owned=${owned} />
           <div class="mute" style="margin-top:4px">
             ${ev.dtype ? ZZZ.DTYPE_LABEL[ev.dtype] : "No damage dealer"} · team fit ${pct(ev.fit || 0)}
-            ${bb ? html` · Bangboo: ${bb.name}${ownsBangboo && !bb.owned ? " (not owned)" : ""}` : ""}
+            ${bb ? html` · Bangboo: <${Pic} cat="bangboo" k=${bb.id} size=${20} class="inl" />${bb.name}${ownsBangboo && !bb.owned ? " (not owned)" : ""}` : ""}
             ${ev.warnings.length ? html` · <span class="warn">${ev.warnings.length} warning${ev.warnings.length > 1 ? "s" : ""}</span>` : ""}
           </div>
           ${extra || ""}
@@ -191,7 +244,7 @@
         <b>${l.kind === "carry" || l.kind === "sec" ? Math.round(l.value) : l.kind === "fit" ? pct(l.mult) : l.mult != null ? multLabel(l.mult) : ""}</b>
       </div>`)}
       ${ev.warnings.map((w) => html`<div class="warn">⚠ ${w}</div>`)}
-      ${ev.bangboo && ev.bangboo.length ? html`<div class="bb"><b>Bangboo picks:</b> ${ev.bangboo.slice(0, 3).map((b, i) => html`${i ? ", " : ""}${b.name}${b.why ? html` <small>(${b.why}${b.owned ? ", owned" : ""})</small>` : ""}`)}</div>` : ""}
+      ${ev.bangboo && ev.bangboo.length ? html`<div class="bb"><b>Bangboo picks:</b> ${ev.bangboo.slice(0, 3).map((b, i) => html`${i ? ", " : ""}<${Pic} cat="bangboo" k=${b.id} size=${20} class="inl" />${b.name}${b.why ? html` <small>(${b.why}${b.owned ? ", owned" : ""})</small>` : ""}`)}</div>` : ""}
     </div>`;
   }
 
@@ -286,10 +339,10 @@
     } catch (e) { return "failed"; }
   }
 
-  Object.assign(ZUI, {
+  Object.assign(ZUI, { akey, assetSrc, matSrc, picsOn, Pic,
     platform, claudeReady, saveFile,
     AppCtx, useApp, fmt, pct, signed, elOf, specName, agentOf, statLabel, cls, avatarSrc, initials,
-    Avatar, ElTag, Tier, AgentTags, Num, Seg, Check, Bar, AgentSelect, CostTable, MemberList, TeamCard, TeamDetails,
+    Avatar, ElTag, RankTag, StatIcon, WithPic, Tier, AgentTags, Num, Seg, Check, Bar, AgentSelect, CostTable, MemberList, TeamCard, TeamDetails,
     useCompute, Loading, ErrorNote, copyText, multLabel,
   });
 })();

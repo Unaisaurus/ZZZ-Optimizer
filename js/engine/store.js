@@ -18,7 +18,7 @@
         noLimitedDupes: true,      // never plan to pull limited S-Rank dupes (M1+)
         sigEngines: "low",         // "never" | "low" | "normal": appetite for signature W-Engines
         assumeBuild: "built",      // how a newly pulled agent is assumed to be built in the pull advisor
-        imageMode: "cdn",          // "cdn" | "local" | "off"
+        imageMode: "bundled",      // "bundled" (assets/img) | "online" (enka.network) | "local" | "off"
         localImagePattern: "assets/agents/{name}.png", // {name} {fullName} {key} {id}
         hideUnreleased: false,
         theme: "auto",             // "auto" | "light" | "dark"
@@ -119,6 +119,8 @@
     Object.assign(out.settings, raw.settings || {});
     if (!["never", "low", "normal"].includes(out.settings.sigEngines)) out.settings.sigEngines = "low";
     out.settings.noLimitedDupes = out.settings.noLimitedDupes !== false;
+    // Pictures: the old default "cdn" (online) becomes the bundled set; "local" and "off" were deliberate.
+    if (!["bundled", "online", "local", "off"].includes(out.settings.imageMode)) out.settings.imageMode = "bundled";
     for (const [k, v] of Object.entries(raw.agents || {})) out.agents[k] = sanitizeAgent(v);
     for (const [k, v] of Object.entries(raw.engines || {})) {
       const id = Number(k);

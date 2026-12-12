@@ -226,7 +226,7 @@
         </div>
         <nav class="tabs" aria-label="Sections">
           ${TABS.map(([k, l]) => html`<a href=${"#" + k} aria-current=${tab === k ? "page" : undefined}
-            onClick=${(e) => { if (tab === k) { e.preventDefault(); setEditing(null); } }}>${l}</a>`)}
+            onClick=${(e) => { if (tab === k) { e.preventDefault(); setEditing(null); } }}><${ZUI.Pic} cat="menu" k=${k} size=${18} glyph=${true} />${l}</a>`)}
         </nav>
       </header>
       <main>

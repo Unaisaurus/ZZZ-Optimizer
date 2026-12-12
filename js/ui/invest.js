@@ -6,7 +6,17 @@
   "use strict";
   const { html, useState } = htmPreact;
   const ZUI = window.ZUI;
-  const { useApp, useCompute, Loading, ErrorNote, Avatar, AgentSelect, CostTable, Num, Seg, cls, fmt, signed } = ZUI;
+  const { useApp, useCompute, Loading, ErrorNote, Avatar, AgentSelect, CostTable, Num, Seg, Pic, cls, fmt, signed } = ZUI;
+
+  /** The picture for a step: its skill, the W-Engine or the disc set. */
+  function stepPic(it) {
+    const nb = it.build || {};
+    if (String(it.id).startsWith("skill-")) return html`<${Pic} cat="skills" k=${it.id.slice(6)} size=${22} class="inl" />`;
+    if (it.kind === "core") return html`<${Pic} cat="skills" k="core" size=${22} class="inl" />`;
+    if (it.kind === "engine" && nb.engine && nb.engine.id) return html`<${Pic} cat="engines" k=${nb.engine.id} size=${28} class="inl" />`;
+    if (it.kind === "discs" && nb.discs && nb.discs.four) return html`<${Pic} cat="discs" k=${nb.discs.four} size=${26} class="inl" />`;
+    return "";
+  }
 
   const KINDS = [["", "Everything"], ["level", "Level"], ["skills", "Skills"], ["core", "Core"], ["engine", "W-Engine"], ["discs", "Discs"], ["potential", "Potential"]];
 
@@ -44,7 +54,7 @@
         onKeyDown=${(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(!open); } }}>
         <${Avatar} k=${it.key} size=${40} />
         <div>
-          <b>${ZZZ.agentName(it.key)}</b> — ${it.label}
+          <b>${ZZZ.agentName(it.key)}</b> — ${stepPic(it)}${it.label}
           <div><${CostTable} cost=${it.cost} compact=${true} />${it.note ? html` <small>· ${it.note}</small>` : ""}</div>
         </div>
         <span class="score" title="Points added to your line-up (team score scale)">${signed(it.gain)}</span>

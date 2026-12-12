@@ -7,10 +7,12 @@
   "use strict";
   const { html, useState } = htmPreact;
   const ZUI = window.ZUI;
-  const { useApp, useCompute, Loading, ErrorNote, TeamCard, AgentSelect, Num, Seg, Check, cls, elOf, specName } = ZUI;
+  const { useApp, useCompute, Loading, ErrorNote, TeamCard, AgentSelect, Num, Seg, Check, Pic, cls, elOf, specName, akey, assetSrc } = ZUI;
 
   const TYPES = [["deadly", "Deadly Assault"], ["shiyu", "Shiyu Defense"], ["custom", "Custom"]];
   const SLOT_NAME = { deadly: "Boss", shiyu: "Side", custom: "Team" };
+  const LOGO_W = { deadly: 93, shiyu: 56 }; // the logos are 44 px tall
+  const bossPic = (name) => (name ? assetSrc("bosses", akey(name)) : null);
 
   function slotFor(name) {
     const e = name ? ZZZ.D.enemyByName[ZZZ.util.norm(name)] : null;
@@ -105,9 +107,12 @@
 
     return html`<section>
       <div class="head">
+        <div class="row" style="flex-wrap:nowrap;gap:12px">
+        ${LOGO_W[ch.type] ? html`<${Pic} cat="modes" k=${ch.type} size=${44} w=${LOGO_W[ch.type]} alt=${TYPES.find((t) => t[0] === ch.type)[1]} />` : ""}
         <div>
           <h2>Challenge planner</h2>
           <p class="mute">${info.note || "Teams can't share agents."}</p>
+        </div>
         </div>
         <${Seg} label="Challenge" value=${ch.type} onChange=${(t) => update((u) => (u.challenge = defaults(t, current(u))))} options=${TYPES} />
       </div>
@@ -118,7 +123,9 @@
             <h3>${SLOT_NAME[ch.type]} ${i + 1}</h3>
             ${ch.type === "custom" && ch.slots.length > 1 ? html`<button type="button" class="btn sm ghost" onClick=${() => setCh((c) => c.slots.splice(i, 1))}>Remove</button>` : ""}
           </div>
-          <label class="f"><span>Enemy</span>
+          <div class="withpic" style="align-items:flex-start">
+          ${bossPic(s.enemy) ? html`<${Pic} src=${bossPic(s.enemy)} size=${100} w=${72} class="boss" alt=${s.enemy} />` : ""}
+          <label class="f" style="flex:1"><span>Enemy</span>
             <select value=${s.enemy || ""} onChange=${(e) => setCh((c) => { const lock = c.slots[i].lock; c.slots[i] = slotFor(e.currentTarget.value || null); c.slots[i].lock = lock; })}>
               <option value="">Any / not sure</option>
               ${daBosses.length ? html`<optgroup label="Current Deadly Assault bosses">${daBosses.map((e) => html`<option value=${e.name}>${e.name}</option>`)}</optgroup>` : ""}
@@ -126,11 +133,12 @@
               <optgroup label="Elites">${elites.map((e) => html`<option value=${e.name}>${e.name}</option>`)}</optgroup>
             </select>
           </label>
+          </div>
           <div class="f"><span style="font-weight:600;color:var(--mute);font-size:14px">Weak to</span>
-            <div class="chips">${Object.entries(D.elements).map(([k, e]) => html`<button type="button" class="chip el" style=${"--el:" + e.color} aria-pressed=${String(s.weak.includes(k))} onClick=${() => toggle(i, "weak", k)}>${e.name}</button>`)}</div>
+            <div class="chips">${Object.entries(D.elements).map(([k, e]) => html`<button type="button" class="chip el" style=${"--el:" + e.color} aria-pressed=${String(s.weak.includes(k))} onClick=${() => toggle(i, "weak", k)}><${Pic} cat="elements" k=${k} size=${18} class="bd" />${e.name}</button>`)}</div>
           </div>
           <div class="f"><span style="font-weight:600;color:var(--mute);font-size:14px">Resists</span>
-            <div class="chips">${Object.entries(D.elements).map(([k, e]) => html`<button type="button" class="chip" aria-pressed=${String(s.resist.includes(k))} onClick=${() => toggle(i, "resist", k)}>${e.name}</button>`)}</div>
+            <div class="chips">${Object.entries(D.elements).map(([k, e]) => html`<button type="button" class="chip" aria-pressed=${String(s.resist.includes(k))} onClick=${() => toggle(i, "resist", k)}><${Pic} cat="elements" k=${k} size=${18} class="bd" />${e.name}</button>`)}</div>
           </div>
           <label class="f"><span>Must include</span>
             <${AgentSelect} value=${s.lock} keys=${owned} placeholder="Anyone" label=${"Agent that must be in " + SLOT_NAME[ch.type] + " " + (i + 1)} onChange=${(v) => setCh((c) => (c.slots[i].lock = v))} />
@@ -189,7 +197,7 @@
           ${res.data.owned < 3 * ch.slots.length && html`<p class="warn">You have ${res.data.owned} usable agents for ${ch.slots.length} teams of 3.</p>`}
           <div class="teams">
             ${res.data.set.teams.map((t, i) => html`<div key=${i}>
-              <div class="mute" style="margin:10px 0 4px"><b>${SLOT_NAME[ch.type]} ${i + 1}</b>${ch.slots[i].enemy ? " · " + ch.slots[i].enemy : ""}
+              <div class="mute" style="margin:10px 0 4px">${bossPic(ch.slots[i].enemy) ? html`<${Pic} src=${bossPic(ch.slots[i].enemy)} size=${36} w=${26} class="inl boss" />` : ""}<b>${SLOT_NAME[ch.type]} ${i + 1}</b>${ch.slots[i].enemy ? " · " + ch.slots[i].enemy : ""}
                 ${ch.slots[i].weak.length ? " · weak: " + ch.slots[i].weak.map((e) => elOf(e).name).join(", ") : ""}
                 ${ch.slots[i].resist.length ? " · resists: " + ch.slots[i].resist.map((e) => elOf(e).name).join(", ") : ""}</div>
               ${t ? html`<${TeamCard} ev=${res.data.evs[i]} bangboo=${res.data.bb[i]} open=${true} />` : html`<div class="empty"><p class="mute">No team left for this slot.</p></div>`}

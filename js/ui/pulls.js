@@ -7,7 +7,7 @@
   "use strict";
   const { html, useState } = htmPreact;
   const ZUI = window.ZUI;
-  const { useApp, useCompute, Loading, ErrorNote, Avatar, ElTag, Tier, Seg, signed, specName } = ZUI;
+  const { useApp, useCompute, Loading, ErrorNote, Avatar, ElTag, Tier, Seg, Pic, signed, specName, matSrc } = ZUI;
 
   const STATUS_LABEL = { free: "Free", now: "On banner now", soon: "Banner soon", standard: "Standard pool", "owned-free": "Free", wait: "Wait for rerun" };
 
@@ -68,7 +68,7 @@
 
         <div class="grid2" style="margin-bottom:22px">
           ${[["Banners now", bn.now], ["Coming up", bn.soon]].map(([title, list]) => html`<div class="card">
-            <h3>${title}</h3>
+            <h3 class="sk"><${Pic} src=${matSrc("Encrypted Master Tape")} size=${26} />${title}</h3>
             ${!list.length ? html`<p class="mute">No banner data. Update the data file to see new banners.</p>` : list.map((b) => html`<div style="margin-top:10px">
               <div class="mute">${b.version} phase ${b.phase}${b.type === "COLLAB" ? " · collab" : ""} · ${b.start} → ${b.end}</div>
               ${b.sKeys.map((k) => bannerAgent(k, true))}
@@ -83,7 +83,7 @@
           <tbody>${data.agents.slice(0, shown).map((r) => {
             const a = ZZZ.D.agentByKey[r.key];
             return html`<tr key=${r.key}>
-              <td data-l="Agent"><span class="row" style="gap:8px"><${Avatar} k=${r.key} size=${36} off=${true} /><span><b>${a.name}</b><br /><span class="row" style="gap:4px"><${Tier} t=${ZZZ.D.agentMeta[r.key].t} /><span class="tag">${a.rarity}</span><${ElTag} el=${a.element} /><span class="tag">${specName(a.specialty)}</span></span></span></span></td>
+              <td data-l="Agent"><span class="row" style="gap:8px"><${Avatar} k=${r.key} size=${36} off=${true} /><span><b>${a.name}</b><br /><span class="row" style="gap:4px"><${Tier} t=${ZZZ.D.agentMeta[r.key].t} /><${ZUI.AgentTags} k=${r.key} /></span></span></span></td>
               <td data-l="Availability"><b>${STATUS_LABEL[r.availability.status] || ""}</b><br /><small>${r.availability.label}</small></td>
               <td data-l="Adds" class="n"><${GainCell} v=${r.gain} /></td>
               <td data-l="Would join">${r.newTeam ? r.newTeam.members.filter((k) => k !== r.key).map((k) => ZZZ.agentName(k)).join(" + ") + ` (${Math.round(r.newTeam.score)})` : html`<small>Best team ${Math.round(r.bestAfter)}</small>`}</td>
@@ -93,12 +93,12 @@
         ${data.agents.length > shown && html`<button type="button" class="btn" style="margin-top:8px" onClick=${() => setShown(shown + 20)}>Show more (${data.agents.length - shown} left)</button>`}
 
         ${s.sigEngines !== "never" && html`<section style="margin-top:26px">
-          <h3>Signature W-Engines${s.sigEngines === "low" ? " — low priority" : ""}</h3>
+          <h3 class="sk"><${Pic} src=${matSrc("Encrypted Master Tape")} size=${26} />Signature W-Engines${s.sigEngines === "low" ? " — low priority" : ""}</h3>
           <p class="mute">${s.sigEngines === "low" ? "Only worth Encrypted Master Tapes you don't need for new agents. Listed for when you have spare ones." : "Signature W-Engines for agents you own, by value."}</p>
           ${data.engines.length ? html`<div class="scroll"><table class="stack">
             <thead><tr><th>W-Engine</th><th>For</th><th class="n">Adds</th></tr></thead>
             <tbody>${data.engines.slice(0, 10).map((r) => html`<tr key=${r.engineId}>
-              <td data-l="W-Engine"><b>${r.name}</b></td><td data-l="For">${ZZZ.agentName(r.key)}</td><td data-l="Adds" class="n"><${GainCell} v=${r.gain} /></td>
+              <td data-l="W-Engine"><span class="mat"><${Pic} cat="engines" k=${r.engineId} size=${40} /><b>${r.name}</b></span></td><td data-l="For"><span class="mat"><${Avatar} k=${r.key} size=${32} />${ZZZ.agentName(r.key)}</span></td><td data-l="Adds" class="n"><${GainCell} v=${r.gain} /></td>
             </tr>`)}</tbody></table></div>` : html`<p class="mute">Nothing worth it right now.</p>`}
         </section>`}
 
@@ -108,7 +108,7 @@
           ${data.dupes.length ? html`<div class="scroll"><table class="stack">
             <thead><tr><th>Agent</th><th>Next</th><th class="n">Adds</th></tr></thead>
             <tbody>${data.dupes.filter((d) => d.gain > 0.05).slice(0, 12).map((d) => html`<tr key=${d.key}>
-              <td data-l="Agent"><b>${ZZZ.agentName(d.key)}</b></td>
+              <td data-l="Agent"><span class="mat"><${Avatar} k=${d.key} size=${32} /><b>${ZZZ.agentName(d.key)}</b></span></td>
               <td data-l="Next">M${d.nextM}${d.text ? html` <small>${d.text}</small>` : ""}</td>
               <td data-l="Adds" class="n"><${GainCell} v=${d.gain} /></td>
             </tr>`)}</tbody></table></div>` : html`<p class="mute">No dupes to show.</p>`}
