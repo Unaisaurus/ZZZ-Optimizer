@@ -41,6 +41,7 @@ ICON_AFFIX = r"^(Icon_|Faction_)|[ _](Icon|Avatar)$"
 # Names that differ between the Drive files and the game data.
 AGENT_ALIASES = {"orphie-and-magus": ["Orphie"], "nangong-yu": ["Nangong"]}
 FACTION_ALIASES = {
+    "Cunning Hares": ["Gentle House"],
     "New Eridu Public Security": ["NEPS"],
     # The game data has one "New Eridu Defense Force"; the folder has one icon per squad.
     "New Eridu Defense Force": ["Obol Squad", "Defense Force - Silver Squad"],
@@ -74,8 +75,10 @@ MENU_ICONS = {"roster": "agents", "gear": "storagewengine", "teams": "interknot"
 MODE_ICONS = {"deadly": "deadlyassault", "shiyu": "shiyudefense", "hunt": "notorioushunt"}
 NOT_USED = [  # folders the app has no place for (yet); listed in the report so nothing looks forgotten
     "Agent Splash Arts", "Playable Agent Splash Arts", "Skins", "Multi-Forms separated", "W-Engine Splash Arts",
-    "Mindscape Cinema", "Mindscape Art Background", "Enemy Type Icons", "Enemy Icon Backgrounds",
+    "Mindscape Cinema", "Mindscape Art Background", "Enemy Type Icons",
 ]
+ENEMY_SKIP = {"enemyiconbackgrounds", "enemytypeicons"}  # folders under "Enemies" that hold no portraits
+CARD_KINDS = ("notorioushunt", "boss", "elite", "normal")  # the enemy card backgrounds
 
 
 USED = set()  # source files that made it into the app
@@ -103,6 +106,47 @@ class Folder:
                 USED.add(p)
                 return p
         return None
+
+
+class Bag:
+    """Files found some other way, so the report can still list the ones that weren't used."""
+
+    def __init__(self, files):
+        self.files = files
+
+
+def enemy_files(src):
+    """Enemy portraits: the pictures in any folder named "Enemies" (at any depth) or "... Bosses",
+    except the card backgrounds and type icons. Returns [(path, from a Notorious Hunt folder)]."""
+    out = []
+    for d, _, files in os.walk(src):
+        parts = [norm(x) for x in os.path.relpath(d, src).split(os.sep)]
+        if parts[-1] in ENEMY_SKIP or not ("enemies" in parts or parts[-1].endswith("bosses")):
+            continue
+        nh = any("notorioushunt" in x for x in parts)
+        out += [(os.path.join(d, f), nh) for f in sorted(files) if f.lower().endswith(EXTS)]
+    return out
+
+
+def on_card(portrait, card):
+    """A transparent enemy portrait on its card background, as the game shows enemies."""
+    if card is None:
+        return portrait
+    out = card.copy()
+    W, H = out.size
+    p = portrait
+    if p.size != out.size:
+        # The portraits are drawn for these cards (a few pixels larger): centre them. Other sizes are fitted.
+        if abs(p.width - W) > 24 or abs(p.height - H) > 24:
+            p = fit(p, W, H)
+        if p.width > W or p.height > H:
+            l, t = max(0, (p.width - W) // 2), max(0, (p.height - H) // 2)
+            p = p.crop((l, t, l + min(W, p.width), t + min(H, p.height)))
+        canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        canvas.paste(p, ((W - p.width) // 2, H - p.height), p)  # bottom-centred
+        p = canvas
+    out.alpha_composite(p)
+    return out
 
 
 class Writer:
@@ -331,16 +375,36 @@ def main():
         else:
             miss("Materials", name, ", ".join(sorted(who)))
 
-    # Bosses: portraits for the challenge planner.
-    f = F("Expert Challenge Bosses", "Notorious Hunt Bosses", strip=None)
+    # Placeholder for items that have no picture yet: the game's own "unknown" icon.
+    f = F("Miscellaneous UI Icons")
+    M["ui"] = {}
+    p = f.find("Unknown")
+    if p:
+        M["ui"]["unknown"] = W.save(square(load(p), 64), "ui/unknown.webp")
+
+    # Enemies: portraits for the challenge planner, on the card background of their class
+    # (a Notorious Hunt folder gets the Notorious Hunt card; otherwise boss, elite or normal).
+    f = F("Enemy Icon Backgrounds", strip=r"^Infobox_Background_|_Enemy$")
+    cards = {}
+    for kind in CARD_KINDS:
+        p = f.find(kind)
+        if p:
+            cards[kind] = load(p)
+        else:
+            miss("Enemy card backgrounds", kind)
+    found = enemy_files(args.src)
+    folders.append(Bag({p: p for p, _ in found}))
     enemies = {norm(e["name"]): e["name"] for e in G["enemies"]}
+    tier = {norm(e["name"]): e.get("tier") for e in G["enemies"]}
     M["bosses"] = {}
-    for key, p in sorted(f.files.items()):
+    for p, nh in found:
         stem = os.path.splitext(os.path.basename(p))[0]
         targets = [norm(t) for t in [stem] + BOSS_ALIASES.get(stem, []) if norm(t) in enemies]
+        targets = [t for t in targets if t not in M["bosses"]]
         if targets:
             USED.add(p)
-            rel = W.save(fit(load(p), 144, 200), f"bosses/{targets[0]}.webp")
+            kind = "notorioushunt" if nh else tier.get(targets[0]) if tier.get(targets[0]) in ("boss", "elite") else "normal"
+            rel = W.save(fit(on_card(load(p), cards.get(kind)), 144, 200), f"bosses/{targets[0]}.webp")
             for t in targets:
                 M["bosses"][t] = rel
     # Deadly Assault's "Integrated - X" is the boss X, so it shares X's portrait

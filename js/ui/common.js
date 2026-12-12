@@ -31,6 +31,8 @@
     return rel ? (m.base || "") + rel : null;
   }
   const matSrc = (name) => assetSrc("materials", akey(name));
+  /** A material's picture, or the game's "unknown" icon until the folder has one. */
+  const matPic = (name) => matSrc(name) || assetSrc("ui", "unknown");
   const picsOn = (app) => !app || app.user.settings.imageMode !== "off";
 
   /**
@@ -193,7 +195,7 @@
       return html`<span class="mute">${d ? html`<${Pic} src=${matSrc("Dennies")} size=${18} class="inl" />` : ""}${d ? fmt(d.count) + " Dennies" : "No Dennies"}${rest.length ? ` · ${rest.length} other item${rest.length > 1 ? "s" : ""}` : ""}</span>`;
     }
     return html`<table class="cost">
-      <tbody>${rows.map((r) => html`<tr><td><span class="mat"><${Pic} src=${matSrc(r.name)} size=${26} /><span>${r.name}${r.note ? html` <small>(${r.note})</small>` : ""}</span></span></td><td class="n">${fmt(r.count)}</td></tr>`)}</tbody>
+      <tbody>${rows.map((r) => html`<tr><td><span class="mat"><${Pic} src=${matPic(r.name)} size=${26} title=${matSrc(r.name) ? undefined : "No picture yet"} /><span>${r.name}${r.note ? html` <small>(${r.note})</small>` : ""}</span></span></td><td class="n">${fmt(r.count)}</td></tr>`)}</tbody>
     </table>`;
   }
 
@@ -339,7 +341,7 @@
     } catch (e) { return "failed"; }
   }
 
-  Object.assign(ZUI, { akey, assetSrc, matSrc, picsOn, Pic,
+  Object.assign(ZUI, { akey, assetSrc, matSrc, matPic, picsOn, Pic,
     platform, claudeReady, saveFile,
     AppCtx, useApp, fmt, pct, signed, elOf, specName, agentOf, statLabel, cls, avatarSrc, initials,
     Avatar, ElTag, RankTag, StatIcon, WithPic, Tier, AgentTags, Num, Seg, Check, Bar, AgentSelect, CostTable, MemberList, TeamCard, TeamDetails,

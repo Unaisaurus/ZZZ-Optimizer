@@ -40,7 +40,8 @@
       <p class="mute">The built-in pictures come from your "ZZZ Useful pngs" folder, made small (WebP) so the app stays fast.
         To add or replace some, put the files in that folder (same names as the others), download it, and run${" "}
         <code>python3 tools/import-images.py "path/to/ZZZ Useful pngs"</code>${" "}in the app folder. It rebuilds the pictures
-        and writes this list to <code>assets/MISSING.md</code>. Anything without a picture just shows its name.</p>
+        and writes this list to <code>assets/MISSING.md</code>. Materials without a picture show the game's "?" icon;
+        anything else without one just shows its name.</p>
       <table class="cost"><tbody>${rows.map((r) => html`<tr><td>${r.label}</td><td class="n">${r.total - r.missing.length} / ${r.total}</td></tr>`)}</tbody></table>
       ${rows.filter((r) => r.missing.length).map((r) => html`<p><b>Missing ${r.label.toLowerCase()} (${r.missing.length}):</b> ${r.missing.join(", ")}</p>`)}
       <p><b>Not used yet:</b> agent splash arts and skins, W-Engine splash arts (the app has no full-size art view), and Mindscape Cinema art (your folder only has the background so far).</p>
