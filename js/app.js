@@ -166,6 +166,12 @@
   function App({ initial }) {
     const [user, setUser] = useState(initial);
     const [ver, setVer] = useState(0);
+    const [, setPics] = useState(0); // a picture pack arrived (claude.ai copy): draw again
+    useEffect(() => {
+      const on = () => setPics((n) => n + 1);
+      window.addEventListener("zzz-pictures", on);
+      return () => window.removeEventListener("zzz-pictures", on);
+    }, []);
     const [tab, setTab] = useState(() => hashTab() || (ZZZ.store.owned(initial).length ? "teams" : "roster"));
     const [editing, setEditing] = useState(null);
     const [toastMsg, setToastMsg] = useState(null);

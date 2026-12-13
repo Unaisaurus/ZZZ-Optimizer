@@ -140,9 +140,11 @@ node tests/smoke.browser.cjs        # opens the app headless, clicks through eve
 node tests/cloud.browser.cjs        # claude.ai saving against a fake of the artifact runtime
 ```
 
-Publishing the claude.ai copy: upload the files above as they are (`index.html` plus `css/`, `data/`,
-`js/`, `vendor/` and `assets/img/`); a data-only update only needs the changed `data/*.js` files. The page uses the
-artifact capabilities `db` and `user` (private per-viewer save), `downloads` (backup file) and
+Publishing the claude.ai copy: one version there holds at most 512 files, fewer than the app has
+pictures, so run `node tools/build-artifact.mjs` and upload what it writes to `dist/artifact/` (about
+235 files, listed in `dist/artifact-files.json`). It puts the small pictures into a few scripts in
+`data/packs/` (the big ones load the first time a tab needs them) and keeps the Mindscape art as files.
+A data-only update only needs the changed `data/*.js` files. The page uses the artifact capabilities `db` and `user` (private per-viewer save), `downloads` (backup file) and
 `ui` (claims the header for its own share button).
 
 Not affiliated with HoYoverse. Game names, data and images belong to their owners.

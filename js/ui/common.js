@@ -25,14 +25,30 @@
   // data/assets.js is made by tools/import-images.py from the "ZZZ Useful pngs" folder:
   // { base, agents: { key: file }, engines: { id: file }, materials: { akey(name): file }, ... }.
   const akey = (s) => String(s == null ? "" : s).normalize("NFKD").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "");
+  // The claude.ai copy (tools/build-artifact.mjs) keeps some categories in "pack" scripts of data: URLs,
+  // listed in assets.packs and loaded the first time a picture of theirs is asked for. Each pack calls
+  // ZZZ_PACK (defined in its data/assets.js), which fires "zzz-pictures" so the app draws again.
+  const packsAsked = {};
+  function loadPack(cat) {
+    const m = window.ZZZ_ASSETS, src = m && m.packs && m.packs[cat];
+    if (!src || packsAsked[src]) return;
+    packsAsked[src] = true;
+    const s = document.createElement("script");
+    s.src = src;
+    s.async = true;
+    document.head.appendChild(s);
+  }
   function assetSrc(cat, key) {
     const m = window.ZZZ_ASSETS;
-    const rel = m && cat && m[cat] && key != null ? m[cat][key] : null;
-    return rel ? (m.base || "") + rel : null;
+    if (!m || !cat || key == null) return null;
+    if (!m[cat]) { loadPack(cat); return null; }
+    const rel = m[cat][key];
+    return rel ? (/^data:/.test(rel) ? rel : (m.base || "") + rel) : null;
   }
   const matSrc = (name) => assetSrc("materials", akey(name));
-  /** A material's picture, or the game's "unknown" icon until the folder has one. */
-  const matPic = (name) => matSrc(name) || assetSrc("ui", "unknown");
+  const packPending = (cat) => { const m = window.ZZZ_ASSETS; return !!(m && !m[cat] && m.packs && m.packs[cat]); };
+  /** A material's picture, or the game's "unknown" icon until the folder has one (not while they load). */
+  const matPic = (name) => matSrc(name) || (packPending("materials") ? null : assetSrc("ui", "unknown"));
   const picsOn = (app) => !app || app.user.settings.imageMode !== "off";
 
   /**
@@ -155,10 +171,10 @@
     const own = artStage(m || 0);
     const cur = art.set[stage] ? stage : art.set[own] ? own : "0";
     if (!art.set[cur]) return null;
-    const base = window.ZZZ_ASSETS.base || "";
+    const src = /^data:/.test(art.set[cur]) ? art.set[cur] : (window.ZZZ_ASSETS.base || "") + art.set[cur];
     const bg = assetSrc("ui", "mindscapeBg");
     return html`<figure class="msart" style=${bg ? `background-image:url("${bg}")` : ""}>
-      <img src=${base + art.set[cur]} alt=${`${name}, Mindscape Cinema art (M${cur})`} decoding="async" draggable="false"
+      <img src=${src} alt=${`${name}, Mindscape Cinema art (M${cur})`} decoding="async" draggable="false"
         onError=${(e) => (e.currentTarget.parentNode.style.display = "none")} />
       <div class="msctl">
         ${art.variants && art.variants.length > 1 ? html`<${Seg} label="Your Proxy" value=${art.pick} onChange=${(v) => app.update((u) => (u.settings.proxy = v))}
