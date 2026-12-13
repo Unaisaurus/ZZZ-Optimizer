@@ -12,15 +12,19 @@ Download the folder from Google Drive (it holds "Agent Avatars", "W-Engine Icons
   * writes assets/MISSING.md: what the app has no picture for, and which files it didn't use.
 
 Run it again after adding pictures to the folder (or after updating the game data).
+The Mindscape Cinema art is the slow part (a minute or two): --no-art skips it and keeps
+the art already in assets/img/mindscape.
 Needs Pillow: pip install pillow
 """
 import argparse
+import concurrent.futures
 import json
 import os
 import re
 import shutil
 import sys
 import unicodedata
+import urllib.parse
 
 try:
     from PIL import Image
@@ -36,30 +40,40 @@ def norm(s):
     return re.sub(r"[^a-z0-9]+", "", s)
 
 
-ICON_AFFIX = r"^(Icon_|Faction_)|[ _](Icon|Avatar)$"
+ICON_AFFIX = r"^(Icon_|Faction_|Item_)|[ _](Icon|Avatar)$"
 
 # Names that differ between the Drive files and the game data.
-AGENT_ALIASES = {"orphie-and-magus": ["Orphie"], "nangong-yu": ["Nangong"]}
+AGENT_ALIASES = {"orphie-and-magus": ["Orphie"], "nangong-yu": ["Nangong"], "starlight-billy": ["Starlight - Billy Kid"]}
 FACTION_ALIASES = {
     "Cunning Hares": ["Gentle House"],
     "New Eridu Public Security": ["NEPS"],
     # The game data has one "New Eridu Defense Force"; the folder has one icon per squad.
     "New Eridu Defense Force": ["Obol Squad", "Defense Force - Silver Squad"],
 }
-BOSS_ALIASES = {  # Drive file name -> other enemy names in the game data that look the same
-    "Autonomous Assault Unit - Airspace Sentinel": ["Airspace Sentinel"],
-    "Autonomous Tactical Unit - Lumberjack": ["Lumberjack"],
-    "Hans - Energized": ["Hans", "Hans - Overclocked"],
-    "Hollow Thug - Rampant Brute": ["Rampant Brute"],
-    "Ionized - Doppelganger - Jane": ["Doppelganger - Jane"],
-    "Newborn Dead End Butcher": ["Dead End Butcher", "Notorious - Dead End Butcher"],
+ENEMY_ALIASES = {  # enemy name in the game data -> other names its picture can have
+    "Miasmic - Abyssal Enforcer": ["Miasmic - Doppelganger - Abyssal Enforcer"],
+    "Miasmic - Jane": ["Miasmic - Doppelganger - Jane"],
+    "Miasmic Komano Manato": ["Miasmic Doppelganger Komano Manato"],
+    "Miasmic - Terror Raptor": ["Miasmic - Autonomous Support Unit - Terror Raptor"],
 }
+# Enemies shown on the Notorious Hunt card. Every other boss (Expert Challenge ones included) gets
+# the Boss card, elites the Elite card.
+NOTORIOUS_HUNT = [
+    "Corrupted Overlord - Pompey", "Girtablullu", "Kusarikku", "Miasma Priest", "Newborn Chain",
+    "Newborn Dead End Butcher", "Sacrifice - Bringer", "Sanguine Sweeper", "Twin Marionettes",
+    "Unknown Corruption Complex", "Wandering Hunter", "Ye Shiyuan the Thrall",
+]
 MATERIAL_ALIASES = [  # applied one after another until a file matches
     (r"^Higher Dimensional Data: ", ""),
     (r"\bOffense\b", "Attack"),
     (r"\bWind Chip\b", "Windbite Chip"),
     (r"^Dennies$", "Denny"),
+    (r"^Potential Silhouette: Harumasa$", "Potential Silhouette: Asaba Harumasa"),
 ]
+# Mindscape Cinema art: the picture changes at Mindscape 3 and 6.
+MINDSCAPE_STAGES = {"Default": "0", "Partial": "3", "Full": "6"}
+MINDSCAPE_VARIANTS = {"pyrois": ["Belle", "Wise"]}  # Pyrois's art depends on the Proxy you play as
+ART_HEIGHT = 432  # Mindscape art is drawn on 1080 px tall canvases; this keeps 40%
 EXTRA_MATERIALS = ["Polychrome", "Master Tape", "Encrypted Master Tape"]  # shown on the Pulls tab
 STAT_ICONS = {
     "hp": "hp", "hp_pct": "hp", "base_hp": "hp", "atk": "atk", "atk_pct": "atk", "base_atk": "atk",
@@ -75,10 +89,12 @@ MENU_ICONS = {"roster": "agents", "gear": "storagewengine", "teams": "interknot"
 MODE_ICONS = {"deadly": "deadlyassault", "shiyu": "shiyudefense", "hunt": "notorioushunt"}
 NOT_USED = [  # folders the app has no place for (yet); listed in the report so nothing looks forgotten
     "Agent Splash Arts", "Playable Agent Splash Arts", "Skins", "Multi-Forms separated", "W-Engine Splash Arts",
-    "Mindscape Cinema", "Mindscape Art Background", "Enemy Type Icons",
+    "Enemy Type Icons", "Enemy Icon Backgrounds (replaced by Enemy Card Backgrounds)", "Key Icons", "Fonts",
 ]
-ENEMY_SKIP = {"enemyiconbackgrounds", "enemytypeicons"}  # folders under "Enemies" that hold no portraits
+# Folders under "Enemies" that hold no portraits.
+ENEMY_SKIP = {"enemycardbackgrounds", "enemyiconbackgrounds", "enemytypeicons"}
 CARD_KINDS = ("notorioushunt", "boss", "elite", "normal")  # the enemy card backgrounds
+THUMB_COLOR = (139, 92, 246)  # #8B5CF6, behind the logo in the app's thumbnail
 
 
 USED = set()  # source files that made it into the app
@@ -96,7 +112,7 @@ class Folder:
                 continue
             for f in sorted(files):
                 if f.lower().endswith(EXTS):
-                    stem = os.path.splitext(f)[0]
+                    stem = urllib.parse.unquote(os.path.splitext(f)[0])  # "%26" -> "&"
                     key = norm(re.sub(strip, "", stem, flags=re.I)) if strip else norm(stem)
                     self.files.setdefault(key, os.path.join(d, f))
     def find(self, *names):
@@ -117,15 +133,65 @@ class Bag:
 
 def enemy_files(src):
     """Enemy portraits: the pictures in any folder named "Enemies" (at any depth) or "... Bosses",
-    except the card backgrounds and type icons. Returns [(path, from a Notorious Hunt folder)]."""
-    out = []
+    except the card backgrounds and type icons. Returns {normalized name: path}; "Enemy_Hans_(Boss).webp"
+    is "Hans (Boss)"."""
+    out = {}
     for d, _, files in os.walk(src):
         parts = [norm(x) for x in os.path.relpath(d, src).split(os.sep)]
         if parts[-1] in ENEMY_SKIP or not ("enemies" in parts or parts[-1].endswith("bosses")):
             continue
-        nh = any("notorioushunt" in x for x in parts)
-        out += [(os.path.join(d, f), nh) for f in sorted(files) if f.lower().endswith(EXTS)]
+        for f in sorted(files):
+            if f.lower().endswith(EXTS):
+                stem = re.sub(r"^Enemy_", "", urllib.parse.unquote(os.path.splitext(f)[0]))
+                out.setdefault(norm(stem), os.path.join(d, f))
     return out
+
+
+def enemy_picture(name, files, exact):
+    """The picture of one enemy of the game data. The files often add a family name
+    ("Autonomous Tactical Unit - Ares"), "(Boss)" or "Ionized"; exact = names that have their own file."""
+    k = norm(name)
+    for t in [name] + ENEMY_ALIASES.get(name, []) + [name + " (Boss)", "Ionized - " + name, "Ionized " + name]:
+        if norm(t) in files:
+            return files[norm(t)]
+    if name.startswith("Integrated - "):  # Deadly Assault: "Integrated - Scorched Horizon"
+        base = norm(name[len("Integrated - "):])
+        hits = sorted((f for f in files if f.startswith("integrated") and base in f), key=len)
+        if hits:
+            return files[hits[0]]
+    if len(k) >= 4:  # the longer name ends with this one
+        hits = sorted((f for f in files if f.endswith(k) and f != k and f not in exact), key=len)
+        if hits:
+            return files[hits[0]]
+    return None
+
+
+def card_kind(name, entries):
+    """Which card background the game puts behind an enemy."""
+    if norm(name) in {norm(n) for n in NOTORIOUS_HUNT}:
+        return "notorioushunt"
+    if any(e.get("tier") == "boss" or "Boss" in (e.get("tags") or []) for e in entries):
+        return "boss"
+    if any(e.get("tier") == "elite" for e in entries):
+        return "elite"
+    return "normal"
+
+
+def art_job(job):
+    """Scale one Mindscape artwork (run in a worker process: these are big)."""
+    src, dst = job
+    im = Image.open(src)
+    im.load()
+    im = im.convert("RGBA")
+    if im.height < 1080:  # a few are cropped to the figure: put them back on a 1080 px canvas
+        canvas = Image.new("RGBA", (im.width, 1080), (0, 0, 0, 0))
+        canvas.paste(im, (0, (1080 - im.height) // 2))
+        im = canvas
+    s = ART_HEIGHT / im.height
+    im = im.resize((round(im.width * s), ART_HEIGHT), Image.LANCZOS)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    im.save(dst, "WEBP", quality=74, method=5)
+    return os.path.getsize(dst)
 
 
 def on_card(portrait, card):
@@ -155,13 +221,19 @@ class Writer:
         self.n = 0
         self.bytes = 0
 
-    def save(self, im, rel, lossless=False):
+    def save(self, im, rel, lossless=False, quality=82):
         path = os.path.join(self.out, rel)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        im.save(path, "WEBP", quality=82, method=6, lossless=lossless)
-        self.n += 1
-        self.bytes += os.path.getsize(path)
+        if rel.endswith(".png"):  # the tab icon and the thumbnail, where WebP isn't taken everywhere
+            im.save(path, "PNG", optimize=True)
+        else:
+            im.save(path, "WEBP", quality=quality, method=6, lossless=lossless)
+        self.count(rel)
         return rel
+
+    def count(self, rel):
+        self.n += 1
+        self.bytes += os.path.getsize(os.path.join(self.out, rel))
 
 
 def load(path, sheet=False):
@@ -234,13 +306,20 @@ def main():
     ap.add_argument("--out", default=os.path.join(ROOT, "assets", "img"))
     ap.add_argument("--manifest", default=os.path.join(ROOT, "data", "assets.js"))
     ap.add_argument("--report", default=os.path.join(ROOT, "assets", "MISSING.md"))
+    ap.add_argument("--redo-art", action="store_true",
+                    help="scale every Mindscape artwork again (by default only new or changed ones are)")
     args = ap.parse_args()
     if not os.path.isdir(args.src):
         sys.exit(f"Not a folder: {args.src}")
 
     G = read_game(args.game)
     if os.path.isdir(args.out):
-        shutil.rmtree(args.out)  # rebuilt from scratch so removed pictures don't linger
+        # Rebuilt from scratch so removed pictures don't linger. The slow Mindscape art is kept
+        # and only redone when its picture changed (old ones are removed further down).
+        for d in os.listdir(args.out):
+            p = os.path.join(args.out, d)
+            if d != "mindscape" or args.redo_art:
+                shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
     W = Writer(args.out)
     M = {"v": 1, "base": "assets/img/"}
     missing = {}  # category -> [(name, note)]
@@ -356,7 +435,7 @@ def main():
             miss("Game mode icons", key)
 
     # Materials: everything the cost tables can list.
-    f = F("Materials", "Expert Challenge", "Notorious Hunt", "Currency")
+    f = F("Materials", "Expert Challenge", "Notorious Hunt", "Currency", "Potential Silhouettes")
     sheets = {p for p in f.files.values() if norm(os.path.basename(os.path.dirname(p))) in ("expertchallenge", "notorioushunt")}
     M["materials"] = {}
     saved = {}
@@ -382,9 +461,9 @@ def main():
     if p:
         M["ui"]["unknown"] = W.save(square(load(p), 64), "ui/unknown.webp")
 
-    # Enemies: portraits for the challenge planner, on the card background of their class
-    # (a Notorious Hunt folder gets the Notorious Hunt card; otherwise boss, elite or normal).
-    f = F("Enemy Icon Backgrounds", strip=r"^Infobox_Background_|_Enemy$")
+    # Enemies: portraits for the challenge planner, on the card background the game uses for them
+    # (Notorious Hunt, Boss for every other boss, Elite, Normal).
+    f = F("Enemy Card Backgrounds", strip=r"^Card_Background_|_Enemy$")
     cards = {}
     for kind in CARD_KINDS:
         p = f.find(kind)
@@ -392,33 +471,97 @@ def main():
             cards[kind] = load(p)
         else:
             miss("Enemy card backgrounds", kind)
-    found = enemy_files(args.src)
-    folders.append(Bag({p: p for p, _ in found}))
-    enemies = {norm(e["name"]): e["name"] for e in G["enemies"]}
-    tier = {norm(e["name"]): e.get("tier") for e in G["enemies"]}
+    files = enemy_files(args.src)
+    folders.append(Bag({p: p for p in files.values()}))
+    by_name = {}
+    for e in G["enemies"]:
+        by_name.setdefault(e["name"], []).append(e)
+    exact = {norm(n) for n in by_name if norm(n) in files}
     M["bosses"] = {}
-    for p, nh in found:
-        stem = os.path.splitext(os.path.basename(p))[0]
-        targets = [norm(t) for t in [stem] + BOSS_ALIASES.get(stem, []) if norm(t) in enemies]
-        targets = [t for t in targets if t not in M["bosses"]]
-        if targets:
-            USED.add(p)
-            kind = "notorioushunt" if nh else tier.get(targets[0]) if tier.get(targets[0]) in ("boss", "elite") else "normal"
-            rel = W.save(fit(on_card(load(p), cards.get(kind)), 144, 200), f"bosses/{targets[0]}.webp")
-            for t in targets:
-                M["bosses"][t] = rel
-    # Deadly Assault's "Integrated - X" is the boss X, so it shares X's portrait
-    # ("Integrated - Heretic Jester" uses "Sacrifice - Heretic Jester").
-    for k, name in sorted(enemies.items()):
-        if k not in M["bosses"] and name.startswith("Integrated - "):
-            base = norm(name[len("Integrated - "):])
-            same = sorted(b for b in M["bosses"] if b.endswith(base))
-            if same:
-                M["bosses"][k] = M["bosses"][same[0]]
-    tier = {norm(e["name"]): e.get("tier") for e in G["enemies"]}
-    for k, name in sorted(enemies.items(), key=lambda kv: kv[1]):
-        if k not in M["bosses"]:
-            miss("Enemy portraits", name, tier.get(k) or "")
+    made = {}  # (picture, card) -> saved file
+    for name in sorted(by_name):
+        kind = card_kind(name, by_name[name])
+        p = enemy_picture(name, files, exact)
+        if not p and name.startswith("Integrated - "):
+            # Deadly Assault's "Integrated - X" is the boss X, so it gets X's portrait
+            # ("Integrated - Heretic Jester" is "Sacrifice - Heretic Jester").
+            p = enemy_picture(name[len("Integrated - "):], files, set())
+        if not p:
+            miss("Enemy portraits", name, kind)
+            continue
+        USED.add(p)
+        if (p, kind) not in made:
+            made[(p, kind)] = W.save(fit(on_card(load(p), cards.get(kind)), 144, 200), f"bosses/{norm(name)}.webp")
+        M["bosses"][norm(name)] = made[(p, kind)]
+
+    # Mindscape Cinema: the agent's art at Mindscape 0, 3 and 6 (shown on the shared background).
+    f = F("Mindscape Cinema Artworks", strip=r"^Mindscape_")
+    M["mindscape"] = {}
+    jobs = []
+    full = 0  # agents with every picture
+    for a in G["agents"]:
+        names = [n for n in (a["name"], a.get("fullName"), a["key"], *AGENT_ALIASES.get(a["key"], [])) if n]
+        complete = True
+        for v in MINDSCAPE_VARIANTS.get(a["key"], [None]):
+            got = {}
+            for stage, m in MINDSCAPE_STAGES.items():
+                p = f.find(*[" ".join(x for x in (n, v, stage) if x) for n in names])
+                if p:
+                    rel = f"mindscape/{a['key']}{'-' + norm(v) if v else ''}-m{m}.webp"
+                    jobs.append((p, rel))
+                    got[m] = rel
+                else:
+                    complete = False
+                    miss("Mindscape art", f"{a['name']}{f' ({v})' if v else ''}: {stage} (M{m})")
+            if got and v:
+                M["mindscape"].setdefault(a["key"], {})[norm(v)] = got
+            elif got:
+                M["mindscape"][a["key"]] = got
+        full += complete
+    todo = [(p, os.path.join(args.out, rel)) for p, rel in jobs
+            if not os.path.exists(os.path.join(args.out, rel))
+            or os.path.getmtime(os.path.join(args.out, rel)) < os.path.getmtime(p)]
+    if todo:
+        print(f"Scaling {len(todo)} Mindscape artworks...", flush=True)
+        with concurrent.futures.ProcessPoolExecutor() as ex:
+            list(ex.map(art_job, todo))
+    keep = {os.path.normpath(os.path.join(args.out, rel)) for _, rel in jobs}
+    for d, _, fs in os.walk(os.path.join(args.out, "mindscape")):
+        for x in fs:
+            if os.path.normpath(os.path.join(d, x)) not in keep:
+                os.remove(os.path.join(d, x))  # an agent's art that is gone from the folder
+    for _, rel in jobs:
+        W.count(rel)
+    f = F("Mindscape Art Background")
+    p = next(iter(sorted(f.files.values())), None)
+    if p:
+        USED.add(p)
+        bg = load(p)
+        M["ui"]["mindscapeBg"] = W.save(bg.resize((round(bg.width * ART_HEIGHT / bg.height), ART_HEIGHT), Image.LANCZOS),
+                                        "ui/mindscape-bg.webp", quality=74)
+    else:
+        miss("App pictures", "Mindscape Art Background")
+
+    # The app's own pictures: browser tab icon, thumbnail (the logo on violet) and page background.
+    f = F("Logos")
+    p = f.find("ZZZ favicon", "favicon")
+    if p:
+        mark = trim(load(p))
+        M["ui"]["favicon"] = W.save(square(mark, 64), "ui/favicon.png")
+        thumb = Image.new("RGBA", (1200, 630), THUMB_COLOR + (255,))
+        h = 340
+        logo = mark.resize((round(mark.width * h / mark.height), h), Image.LANCZOS)
+        thumb.alpha_composite(logo, ((1200 - logo.width) // 2, (630 - h) // 2))
+        M["ui"]["thumb"] = W.save(thumb.convert("RGB"), "ui/thumb.png")
+    else:
+        miss("App pictures", "ZZZ favicon (Logos folder)")
+    f = F("Site backgrounds")
+    p = next(iter(sorted(f.files.values())), None)
+    if p:
+        USED.add(p)
+        M["ui"]["siteBg"] = W.save(fit(load(p).convert("RGB"), 1600, 1600), "ui/site-bg.webp", quality=70)
+    else:
+        miss("App pictures", "Site background")
 
     # Manifest.
     os.makedirs(os.path.dirname(args.manifest), exist_ok=True)
@@ -436,7 +579,8 @@ def main():
               ("Bangboo", len(G["bangboo"]), len(M["bangboo"])),
               ("Faction icons", len({a.get('faction') for a in G['agents'] if a.get('faction')}), len(M["factions"])),
               ("Materials", len(mat_names), len(M["materials"])),
-              ("Enemy portraits", len(enemies), len(M["bosses"]))]
+              ("Enemy portraits", len(by_name), len(M["bosses"])),
+              ("Mindscape art (agents)", len(G["agents"]), full)]
     lines += ["| Pictures | The app uses | Found | Missing |", "|---|---:|---:|---:|"]
     lines += [f"| {c} | {n} | {g} | {n - g} |" for c, n, g in counts]
     lines += [""]
@@ -449,7 +593,8 @@ def main():
     if "Enemy portraits" in missing:
         lines += ["## Missing: enemy portraits", "",
                   "A portrait shows next to the enemy picker in Challenges. Bosses matter most.", ""]
-        for label, pick in (("Bosses", lambda t: t == "boss"), ("Other enemies", lambda t: t != "boss")):
+        boss = ("boss", "notorioushunt")
+        for label, pick in (("Bosses", lambda t: t in boss), ("Other enemies", lambda t: t not in boss)):
             names = [n for n, t in missing["Enemy portraits"] if pick(t)]
             if names:
                 lines += [f"**{label}** ({len(names)}): " + ", ".join(names), ""]
@@ -460,9 +605,20 @@ def main():
                 seen.setdefault(os.path.basename(os.path.dirname(p)), set()).add(os.path.basename(p))
     if seen:
         lines += ["## Files the app didn't use", ""]
-        lines += [f"- **{d}**: {', '.join(sorted(fs))}" for d, fs in sorted(seen.items())]
+        for d, fs in sorted(seen.items()):
+            fs = sorted(fs)
+            if len(fs) > 25:  # e.g. the enemies the game data doesn't list
+                lines += [f"- **{d}**: {len(fs)} files, such as {', '.join(fs[:8])}"]
+            else:
+                lines += [f"- **{d}**: {', '.join(fs)}"]
         lines += [""]
-    lines += ["## Folders the app doesn't use (yet)", "", ", ".join(NOT_USED) + ".", ""]
+    # Folders with pictures that no part of this script looked at, and the ones known to be unused.
+    looked = {os.path.dirname(p) for f in folders for p in f.files.values()}
+    known = {norm(re.sub(r"\s*\(.*\)$", "", n)) for n in NOT_USED}
+    other = sorted({os.path.basename(d) for d, _, fs in os.walk(args.src)
+                    if d not in looked and any(x.lower().endswith(EXTS) for x in fs)
+                    and norm(os.path.basename(d)) not in known})
+    lines += ["## Folders the app doesn't use (yet)", "", ", ".join(NOT_USED + other) + ".", ""]
     os.makedirs(os.path.dirname(args.report), exist_ok=True)
     open(args.report, "w", encoding="utf-8").write("\n".join(lines))
 

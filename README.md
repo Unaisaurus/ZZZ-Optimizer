@@ -32,11 +32,12 @@ It's a static web page with no install and no server:
   is saved in that browser.
 - **GitHub Pages**: Settings → Pages → deploy from a branch, folder `/` (public repos, or private ones on a paid plan). Same app, at a URL.
 - **One file**: `node tools/build-single-file.mjs` writes `dist/zzz-team-optimizer.html`, the
-  whole app in a single file you can keep anywhere and open offline (about 3 MB with the pictures;
-  add `--no-images` for a 0.7 MB copy without them).
+  whole app in a single file you can keep anywhere and open offline (about 4 MB with the pictures;
+  add `--no-images` for a 0.7 MB copy without them, or `--with-art` to include the Mindscape Cinema
+  art, about 11 MB more).
 
-Pictures (agent portraits, W-Engines, Drive Discs, Bangboo, materials, bosses, attribute and skill
-icons) come with the app, made from the "ZZZ Useful pngs" folder. They work everywhere, claude.ai
+Pictures (agent portraits and Mindscape Cinema art, W-Engines, Drive Discs, Bangboo, materials,
+enemies, attribute and skill icons) come with the app, made from the "ZZZ Useful pngs" folder. They work everywhere, claude.ai
 included. **Data → Pictures** lists what's missing; see [assets/README.md](assets/README.md) to add more.
 
 ### Entering your account

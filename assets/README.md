@@ -15,7 +15,9 @@ Both are made by `tools/import-images.py` from the "ZZZ Useful pngs" folder; don
    ```
 
    It rebuilds `assets/img/` and `data/assets.js`, and writes [MISSING.md](MISSING.md): what the app
-   could use but didn't find, files it didn't use, and folders it skipped.
+   could use but didn't find, files it didn't use, and folders it skipped. The first run takes a couple
+   of minutes (the Mindscape Cinema art is big); after that only new or changed art is scaled again
+   (`--redo-art` scales all of it).
 4. Reload the app. **Data → Pictures** shows the same coverage list.
 
 New patches: run it after `tools/update-data.sh`, so new agents, W-Engines and materials get matched.
@@ -32,11 +34,18 @@ differently from the game data, add the pair to the alias tables at the top of t
 | W-Engine and Drive Disc icons | agent editor, Gear, Pulls, Invest steps |
 | Bangboo and Bangboo rank icons | Gear → Bangboo, team cards |
 | Materials and currencies | every cost table; Pulls (Encrypted Master Tape) |
-| Boss portraits and challenge logos | Challenges |
-| Stat icons | disc main stats and wanted substats |
+| Enemy portraits on their card (Notorious Hunt, Boss, Elite) and challenge logos | Challenges |
+| Mindscape Cinema art on its background (M0, M3, M6; Pyrois per Proxy) | top of the agent editor |
+| Potential Silhouettes | cost tables (Potential Awakening) |
+| Stat icons | disc main stats, disc slots and wanted substats |
 | Menu icons | the tab bar |
+| Logo (favicon), site background | browser tab and claude.ai thumbnail; header (and the page in dark mode) |
 
-Not used yet: agent and W-Engine splash arts, skins and Mindscape Cinema art (no full-size art view).
+The enemy card comes from the `NOTORIOUS_HUNT` list in the script and the game data: Notorious Hunt
+bosses get the Notorious Hunt card, every other boss (Expert Challenge ones included) the Boss card,
+elites the Elite card.
+
+Not used yet: agent and W-Engine splash arts, skins, enemy type icons, key icons and the web font.
 
 ## Settings
 

@@ -23,6 +23,7 @@
         hideUnreleased: false,
         theme: "auto",             // "auto" | "light" | "dark"
         lineup: 3,                 // how many non-overlapping teams make up "your line-up"
+        proxy: "belle",            // "belle" | "wise": the Proxy you play as (Pyrois's Mindscape art)
       },
       agents: {},       // key -> agent build (see defaultAgent)
       engines: {},      // engine id -> { count, phase } W-Engine inventory (optional)
@@ -121,6 +122,7 @@
     out.settings.noLimitedDupes = out.settings.noLimitedDupes !== false;
     // Pictures: the old default "cdn" (online) becomes the bundled set; "local" and "off" were deliberate.
     if (!["bundled", "online", "local", "off"].includes(out.settings.imageMode)) out.settings.imageMode = "bundled";
+    if (!["belle", "wise"].includes(out.settings.proxy)) out.settings.proxy = "belle";
     for (const [k, v] of Object.entries(raw.agents || {})) out.agents[k] = sanitizeAgent(v);
     for (const [k, v] of Object.entries(raw.engines || {})) {
       const id = Number(k);

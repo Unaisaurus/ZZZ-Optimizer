@@ -29,8 +29,14 @@
     const mats = { label: "Materials and currencies", total: who.size, missing: [] };
     for (const [n, list] of who) if (!matSrc(n)) mats.missing.push(n + (list.length ? ` (${list.join(", ")})` : ""));
     rows.push(mats);
-    add("Boss portraits", D.enemies.filter((e) => e.tier === "boss").map((e) => e.name), (n) => assetSrc("bosses", akey(n)));
-    add("Elite enemy portraits", D.enemies.filter((e) => e.tier !== "boss").map((e) => e.name), (n) => assetSrc("bosses", akey(n)));
+    const isBoss = (e) => e.tier === "boss" || (e.tags || []).includes("Boss");
+    add("Boss portraits", D.enemies.filter(isBoss).map((e) => e.name), (n) => assetSrc("bosses", akey(n)));
+    add("Other enemy portraits", D.enemies.filter((e) => !isBoss(e)).map((e) => e.name), (n) => assetSrc("bosses", akey(n)));
+    // Mindscape Cinema art: all three pictures (M0, M3, M6); Pyrois has a set for each Proxy
+    const MS = (window.ZZZ_ASSETS && window.ZZZ_ASSETS.mindscape) || {};
+    const all3 = (s) => !!s && ["0", "3", "6"].every((x) => s[x]);
+    const hasArt = (e) => !!e && (all3(e) || (Object.keys(e).length > 0 && Object.values(e).every((v) => typeof v === "object" && all3(v))));
+    add("Mindscape Cinema art", agents.map((a) => a.name), (n) => hasArt(MS[agents.find((a) => a.name === n).key]));
     return rows;
   }
 
@@ -44,7 +50,9 @@
         anything else without one just shows its name.</p>
       <table class="cost"><tbody>${rows.map((r) => html`<tr><td>${r.label}</td><td class="n">${r.total - r.missing.length} / ${r.total}</td></tr>`)}</tbody></table>
       ${rows.filter((r) => r.missing.length).map((r) => html`<p><b>Missing ${r.label.toLowerCase()} (${r.missing.length}):</b> ${r.missing.join(", ")}</p>`)}
-      <p><b>Not used yet:</b> agent splash arts and skins, W-Engine splash arts (the app has no full-size art view), and Mindscape Cinema art (your folder only has the background so far).</p>
+      <p>Each agent's Mindscape Cinema art shows at the top of their editor, for the Mindscape you set (the picture changes at M3 and M6; the buttons on it preview the others).
+        Enemy portraits sit on the game's card for their class: Notorious Hunt, Boss (Expert Challenge bosses included) or Elite.</p>
+      <p><b>Not used yet:</b> agent splash arts and skins, W-Engine splash arts (the app has no full-size art view), enemy type icons, key icons and the web font.</p>
     </div>`;
   }
 

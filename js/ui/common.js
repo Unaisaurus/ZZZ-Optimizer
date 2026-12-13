@@ -129,6 +129,68 @@
   function WithPic({ src, size = 40, children }) {
     return html`<span class="withpic">${src ? html`<${Pic} src=${src} size=${size} />` : ""}${children}</span>`;
   }
+
+  // ---------- Mindscape Cinema art ----------
+  // assets.mindscape[key] = { "0": file, "3": file, "6": file }: the art changes at Mindscape 3 and 6.
+  // Pyrois has one set per Proxy: { belle: {...}, wise: {...} }.
+  const ART_STAGES = [["0", "M0", "Mindscape 0–2"], ["3", "M3", "Mindscape 3–5"], ["6", "M6", "Mindscape 6"]];
+  const artStage = (m) => (m >= 6 ? "6" : m >= 3 ? "3" : "0");
+  const title1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  function mindscapeArt(key, proxy) {
+    const all = window.ZZZ_ASSETS && window.ZZZ_ASSETS.mindscape;
+    const e = all && all[key];
+    if (!e) return null;
+    if (e["0"] || e["3"] || e["6"]) return { set: e };
+    const variants = Object.keys(e).sort();
+    const pick = e[proxy] ? proxy : variants[0];
+    return pick ? { set: e[pick], variants, pick } : null;
+  }
+  /** The agent's Mindscape Cinema art on its background, for the agent's own Mindscape (m). */
+  function MindscapeArt({ k, m, name }) {
+    const app = useApp();
+    const [stage, setStage] = useState(null); // a stage picked to preview, else the agent's own
+    useEffect(() => setStage(null), [k, m]);
+    const art = picsOn(app) && mindscapeArt(k, app.user.settings.proxy);
+    if (!art) return null;
+    const own = artStage(m || 0);
+    const cur = art.set[stage] ? stage : art.set[own] ? own : "0";
+    if (!art.set[cur]) return null;
+    const base = window.ZZZ_ASSETS.base || "";
+    const bg = assetSrc("ui", "mindscapeBg");
+    return html`<figure class="msart" style=${bg ? `background-image:url("${bg}")` : ""}>
+      <img src=${base + art.set[cur]} alt=${`${name}, Mindscape Cinema art (M${cur})`} decoding="async" draggable="false"
+        onError=${(e) => (e.currentTarget.parentNode.style.display = "none")} />
+      <div class="msctl">
+        ${art.variants && art.variants.length > 1 ? html`<${Seg} label="Your Proxy" value=${art.pick} onChange=${(v) => app.update((u) => (u.settings.proxy = v))}
+          options=${art.variants.map((v) => [v, title1(v), `You play as ${title1(v)}`])} />` : ""}
+        <${Seg} label="Mindscape art" value=${cur} onChange=${(v) => setStage(v === own ? null : v)}
+          options=${ART_STAGES.filter(([s]) => art.set[s]).map(([s, l, t]) => [s, l, `Art for ${t}${s === own ? " (yours)" : ""}`])} />
+      </div>
+    </figure>`;
+  }
+
+  // ---------- Drive Disc slots ----------
+  // The game draws every disc of a set with the set's picture, plus its rarity and slot number.
+  // The app keeps one 4-piece and one 2-piece set, shown in slots 1–4 and 5–6.
+  const FIXED_MAIN = { 1: "hp", 2: "atk", 3: "def" };
+  function DiscSlots({ discs }) {
+    const app = useApp();
+    const d = discs || {};
+    const r = d.rarity || "S";
+    const rk = picsOn(app) && assetSrc("ranks", r);
+    return html`<div class="dslots" role="list" aria-label="Drive Discs by slot">
+      ${[1, 2, 3, 4, 5, 6].map((slot) => {
+        const id = slot <= 4 ? d.four : d.two;
+        const set = id && ZZZ.D.discById[id];
+        const main = FIXED_MAIN[slot] || d["m" + slot];
+        return html`<div class="dslot" role="listitem" title=${`Slot ${slot}: ${set ? set.name : "any set"}, ${r}-Rank, main stat ${main ? statLabel(main) : "not set"}`}>
+          <span class="dpic">${set && picsOn(app) && assetSrc("discs", id) ? html`<${Pic} cat="discs" k=${id} size=${44} />` : html`<span class="dnone">${set ? set.name.slice(0, 2) : "?"}</span>`}
+            ${rk ? html`<img class="drk" src=${rk} alt="" draggable="false" />` : html`<b class="drk">${r}</b>`}<b class="dno">${slot}</b></span>
+          <small>${main ? html`<${StatIcon} s=${main} size=${13} />` : ""}${main ? statLabel(main) : "—"}</small>
+        </div>`;
+      })}
+    </div>`;
+  }
   function Tier({ t }) {
     const lv = ZZZ.TIER_ORDER[t] || 0;
     return html`<span class=${cls("tier", lv >= 5 && "t5", lv === 4 && "t4")} title="Current meta tier">${t}</span>`;
@@ -344,7 +406,7 @@
   Object.assign(ZUI, { akey, assetSrc, matSrc, matPic, picsOn, Pic,
     platform, claudeReady, saveFile,
     AppCtx, useApp, fmt, pct, signed, elOf, specName, agentOf, statLabel, cls, avatarSrc, initials,
-    Avatar, ElTag, RankTag, StatIcon, WithPic, Tier, AgentTags, Num, Seg, Check, Bar, AgentSelect, CostTable, MemberList, TeamCard, TeamDetails,
+    Avatar, ElTag, RankTag, StatIcon, WithPic, MindscapeArt, DiscSlots, Tier, AgentTags, Num, Seg, Check, Bar, AgentSelect, CostTable, MemberList, TeamCard, TeamDetails,
     useCompute, Loading, ErrorNote, copyText, multLabel,
   });
 })();

@@ -7,7 +7,7 @@
   "use strict";
   const { html, useState, useEffect, useRef, useMemo } = htmPreact;
   const ZUI = window.ZUI;
-  const { useApp, Avatar, ElTag, RankTag, AgentTags, StatIcon, WithPic, Pic, Tier, Num, Seg, Check, Bar, CostTable, cls, fmt, pct, elOf, specName, agentOf, statLabel, akey, assetSrc, picsOn } = ZUI;
+  const { useApp, Avatar, ElTag, RankTag, AgentTags, StatIcon, WithPic, MindscapeArt, DiscSlots, Pic, Tier, Num, Seg, Check, Bar, CostTable, cls, fmt, pct, elOf, specName, agentOf, statLabel, akey, assetSrc, picsOn } = ZUI;
 
   const SORTS = [["owned", "Owned first"], ["tier", "Meta tier"], ["build", "Build"], ["new", "Newest"], ["name", "Name"]];
 
@@ -228,6 +228,8 @@
           <button type="button" class="btn" ref=${closeRef} onClick=${onClose}>Close</button>
         </div>
 
+        <${MindscapeArt} k=${k} m=${b.owned ? b.m : 0} name=${a.name} />
+
         <div class="row" style="margin-bottom:14px;gap:14px">
           <${Check} checked=${b.owned} onChange=${(v) => (v && !user.agents[k]
             ? update((u) => { const nb = ZZZ.store.applyPreset(k, "built", null); const e = ZZZ.pulls.defaultEngine(u, k); if (e) nb.engine = e; u.agents[k] = nb; })
@@ -297,6 +299,10 @@
                   <optgroup label="All sets">${two.rest.map((d) => html`<option value=${String(d.id)}>${d.name}</option>`)}</optgroup>
                 </select></${WithPic}>
               </label>
+            </div>
+            <div class="f"><span>Discs by slot</span>
+              <${DiscSlots} discs=${disc} />
+              <small>Slots 1–4 show the 4-piece set and 5–6 the 2-piece set; in the game any slots can hold either.</small>
             </div>
             <div class="pair">
               ${[4, 5, 6].map((slot) => html`<label class="f"><span class="sk">Disc ${slot} main stat${disc["m" + slot] ? html` <${StatIcon} s=${disc["m" + slot]} size=${16} />` : ""}</span>

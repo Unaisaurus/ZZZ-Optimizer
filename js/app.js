@@ -206,6 +206,14 @@
       else el.removeAttribute("data-theme");
     }, [user.settings.theme]);
 
+    // The site background from the pictures folder: behind the header, and the page in dark mode (CSS).
+    const siteBg = user.settings.imageMode !== "off" && ZUI.assetSrc("ui", "siteBg");
+    useEffect(() => {
+      const st = document.documentElement.style;
+      // absolute: a relative url() in a CSS variable resolves against the stylesheet's folder (css/)
+      if (siteBg) st.setProperty("--site-bg", `url("${new URL(siteBg, document.baseURI).href}")`); else st.removeProperty("--site-bg");
+    }, [siteBg]);
+
     useEffect(() => {
       const on = () => { const t = hashTab(); if (t) { setTab(t); setEditing(null); window.scrollTo(0, 0); } };
       window.addEventListener("hashchange", on);
@@ -219,8 +227,8 @@
     return html`<${ZUI.AppCtx.Provider} value=${app}>
       <header class="top">
         <div class="brand">
-          <h1>ZZZ <b>Team</b> Optimizer</h1>
-          <span class="meta">Patch ${G.meta.gameVersion} data · ${owned} of ${ZZZ.D.agents.length} agents owned</span>
+          <h1><${ZUI.Pic} cat="ui" k="favicon" size=${34} class="logo" />ZZZ <b>Team</b> Optimizer</h1>
+          <span class="meta">Unofficial fan tool · Patch ${G.meta.gameVersion} data · ${owned} of ${ZZZ.D.agents.length} agents owned</span>
           <${SaveBadge} local=${saveOk} cloud=${cloud} />
           <span style="margin-left:auto"><claude-share></claude-share></span>
         </div>

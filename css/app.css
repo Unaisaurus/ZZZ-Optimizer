@@ -34,10 +34,16 @@ code { font-size: 14px; overflow-wrap: anywhere; }
 .scroll { overflow-x: auto; }
 
 /* ---------- shell ---------- */
-header.top { background: var(--band); color: var(--band-ink); padding: 14px max(16px, 4vw) 0; }
+header.top { background: var(--band) var(--site-bg, none) center / cover no-repeat; color: var(--band-ink); padding: 14px max(16px, 4vw) 0; }
+/* dark mode: the site background, dimmed, behind the whole page */
+:root[data-theme="dark"] body { background: linear-gradient(rgb(17 18 20 / 0.55), rgb(17 18 20 / 0.55)) fixed, var(--site-bg, none) center / cover no-repeat fixed #111214; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) body { background: linear-gradient(rgb(17 18 20 / 0.55), rgb(17 18 20 / 0.55)) fixed, var(--site-bg, none) center / cover no-repeat fixed #111214; }
+}
 .brand { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
 .brand h1 { font-size: clamp(26px, 4vw, 40px); font-weight: 800; font-style: italic; letter-spacing: -0.01em; }
 .brand h1 b { color: #ff6a3d; }
+.brand h1 .logo { vertical-align: -0.14em; margin-right: 0.32em; }
 .brand .meta { color: #b9bbc0; font-size: 14px; }
 nav.tabs { display: flex; gap: 4px; margin-top: 10px; overflow-x: auto; scrollbar-width: none; }
 nav.tabs a { flex: none; display: inline-flex; align-items: center; gap: 7px; color: #c9cbd0; text-decoration: none; padding: 10px 14px 12px; font-weight: 600; border-bottom: 3px solid transparent; }
@@ -109,6 +115,21 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--acc); }
 .pic.boss { background: var(--panel2); border-radius: 10px; object-fit: cover; object-position: top; }
 .withpic { display: flex; gap: 10px; align-items: center; }
 .withpic > select, .withpic > label { flex: 1; }
+/* Mindscape Cinema art (agent editor): the art is drawn on 1080 px tall canvases, centred like in the game */
+.msart { position: relative; margin: 0 0 14px; height: clamp(170px, 30vw, 290px); border-radius: var(--r); overflow: hidden; background: #ececea center / cover no-repeat; }
+.msart > img { position: absolute; bottom: 0; left: 50%; height: 100%; width: auto; max-width: none; transform: translateX(-50%); }
+.msctl { position: absolute; top: 8px; right: 8px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.msctl .seg { background: rgb(255 255 255 / 0.88); border-color: rgb(0 0 0 / 0.14); }
+.msctl .seg button { background: transparent; color: #15161a; min-height: 30px; padding: 3px 9px; font-size: 13px; border-right-color: rgb(0 0 0 / 0.14); }
+.msctl .seg button[aria-pressed="true"] { background: #15161a; color: #fff; }
+/* Drive Discs by slot: the set's picture with its rarity and slot number, like the game's disc icons */
+.dslots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin: 2px 0; }
+.dslot { display: grid; justify-items: center; align-content: start; gap: 3px; text-align: center; color: var(--ink); }
+.dslot .dpic { position: relative; width: 50px; height: 50px; display: grid; place-items: center; border-radius: 50%; background: var(--panel2); }
+.dslot .dnone { font-weight: 700; color: var(--mute); }
+.dslot .drk { position: absolute; top: -3px; left: -4px; width: 20px; height: 20px; font-size: 12px; }
+.dslot .dno { position: absolute; right: -4px; bottom: -3px; min-width: 19px; height: 19px; padding: 0 4px; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: 11px; line-height: 19px; }
+.dslot small { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; font-size: 11px; line-height: 1.2; color: var(--mute); }
 .sk { display: inline-flex; align-items: center; gap: 6px; }
 .st { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; margin-right: 10px; }
 td .seg { flex-wrap: nowrap; }
