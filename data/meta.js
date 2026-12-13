@@ -5,7 +5,8 @@
  * tools/build_game_data.py. This file holds the opinions the optimizer needs on top of those
  * facts. Edit it freely when the meta shifts; every field is optional and falls back to a
  * sensible default derived from the agent's Specialty, so a brand-new agent works (roughly)
- * even before anyone curates it.
+ * even before anyone curates it. After editing, `npm run check` catches typos (agent keys,
+ * W-Engine, Bangboo and enemy names) and lists agents still without a rating. See UPDATING.md.
  *
  * Per-agent fields
  *   t      overall tier for current endgame: "S+", "S", "A", "B", "C"

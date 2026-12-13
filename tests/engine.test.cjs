@@ -32,6 +32,17 @@ test("data: agents, meta and teams are consistent", () => {
   }
 });
 
+test("data: data/meta.js only names things the game data has (tools/check-data.cjs)", () => {
+  const { check } = require("../tools/check-data.cjs");
+  const { errors } = check(G, { assets: null, today: "2026-12-11" });
+  assert.deepEqual(errors, []);
+});
+
+test("data: banner names resolve to agents and duplicate enemy names keep the first entry", () => {
+  for (const b of D.banners) for (const s of b.s.concat(b.a)) assert.ok(ZZZ.store.resolveAgentKey(s), `banner ${b.version}: ${s}`);
+  assert.deepEqual(Array.from(D.enemyByName[ZZZ.util.norm("Lumberjack")].weak), ["electric"]);
+});
+
 test("costs: a full agent build matches the game's totals", () => {
   const c = ZZZ.costs.fullAgent("ellen");
   assert.equal(c.dennies, 3705000);
@@ -138,6 +149,26 @@ test("pull rules: no limited S-Rank dupes, signature engines follow the setting"
   u.settings.noLimitedDupes = false;
   r = ZZZ.pulls.advise(u, { teams: 3 });
   assert.ok(r.dupes.some((d) => d.key === "miyabi"));
+});
+
+test("pulls: a banner is still on during its last day; story agents are never dupes", () => {
+  const b = D.banners.find((x) => x.s.length && x.end > x.start);
+  const key = ZZZ.store.resolveAgentKey(b.s[0]);
+  assert.equal(ZZZ.pulls.availability(key, b.end).status === "now" || !!D.agentMeta[key].free, true);
+  assert.equal(ZZZ.pulls.todayStr(new Date(2027, 0, 5, 23, 30)), "2027-01-05"); // local date, not UTC
+  const u = account(["pyrois", "anby", "nicole", "billy"], "built");
+  const r = ZZZ.pulls.advise(u, { teams: 1 });
+  assert.ok(!r.dupes.some((d) => d.key === "pyrois"));
+  assert.equal(D.agentByKey.pyrois.rarity, "I");
+});
+
+test("saving: settings are checked and a hand-written agent list means owned", () => {
+  const u = ZZZ.store.migrate({ settings: { lineup: 99, theme: "neon", assumeBuild: "x", hideUnreleased: "yes", junk: 1 } });
+  assert.equal(u.settings.lineup, 5); assert.equal(u.settings.theme, "auto"); assert.equal(u.settings.assumeBuild, "built");
+  assert.equal(u.settings.hideUnreleased, false); assert.ok(!("junk" in u.settings));
+  const { user } = ZZZ.store.importJSON(JSON.stringify({ agents: { Miyabi: { m: 1 }, Lycaon: { owned: false } } }));
+  assert.equal(user.agents.miyabi.owned, true);
+  assert.equal(user.agents.lycaon.owned, false);
 });
 
 test("planner: steps are priced and sorted by gain", () => {

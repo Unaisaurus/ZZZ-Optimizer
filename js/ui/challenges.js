@@ -93,8 +93,9 @@
     const info = (ZZZ.D.meta.challenges || {})[ch.type] || {};
     const D = ZZZ.D;
     const daBosses = ((D.meta.challenges.deadly || {}).current || []).map((n) => D.enemyByName[ZZZ.util.norm(n)]).filter(Boolean);
-    const bosses = D.enemies.filter((e) => e.tier === "boss").sort((a, b) => a.name.localeCompare(b.name));
-    const elites = D.enemies.filter((e) => e.tier !== "boss").sort((a, b) => a.name.localeCompare(b.name));
+    const unique = Object.values(D.enemyByName); // one per name
+    const bosses = unique.filter((e) => e.tier === "boss").sort((a, b) => a.name.localeCompare(b.name));
+    const elites = unique.filter((e) => e.tier !== "boss").sort((a, b) => a.name.localeCompare(b.name));
     const targets = [["all", "All agents"]].concat(ZZZ.DTYPES.map((d) => [d, ZZZ.DTYPE_LABEL[d] + " damage"]),
       Object.keys(D.specialties).map((s) => [s, specName(s) + " agents"]), Object.entries(D.elements).map(([k, e]) => [k, e.name + " agents"]));
 

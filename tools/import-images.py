@@ -55,6 +55,7 @@ ENEMY_ALIASES = {  # enemy name in the game data -> other names its picture can 
     "Miasmic - Jane": ["Miasmic - Doppelganger - Jane"],
     "Miasmic Komano Manato": ["Miasmic Doppelganger Komano Manato"],
     "Miasmic - Terror Raptor": ["Miasmic - Autonomous Support Unit - Terror Raptor"],
+    "Rewritten - Truvia": ["Rewritten - Etheric Other - Truvia"],
 }
 # Enemies shown on the Notorious Hunt card. Every other boss (Expert Challenge ones included) gets
 # the Boss card, elites the Elite card.
@@ -73,7 +74,7 @@ MATERIAL_ALIASES = [  # applied one after another until a file matches
 # Mindscape Cinema art: the picture changes at Mindscape 3 and 6.
 MINDSCAPE_STAGES = {"Default": "0", "Partial": "3", "Full": "6"}
 MINDSCAPE_VARIANTS = {"pyrois": ["Belle", "Wise"]}  # Pyrois's art depends on the Proxy you play as
-ART_HEIGHT = 432  # Mindscape art is drawn on 1080 px tall canvases; this keeps 40%
+ART_HEIGHT = 400  # height of the Mindscape art once cropped to the drawing (about half the original)
 EXTRA_MATERIALS = ["Polychrome", "Master Tape", "Encrypted Master Tape"]  # shown on the Pulls tab
 STAT_ICONS = {
     "hp": "hp", "hp_pct": "hp", "base_hp": "hp", "atk": "atk", "atk_pct": "atk", "base_atk": "atk",
@@ -89,8 +90,9 @@ MENU_ICONS = {"roster": "agents", "gear": "storagewengine", "teams": "interknot"
 MODE_ICONS = {"deadly": "deadlyassault", "shiyu": "shiyudefense", "hunt": "notorioushunt"}
 NOT_USED = [  # folders the app has no place for (yet); listed in the report so nothing looks forgotten
     "Agent Splash Arts", "Playable Agent Splash Arts", "Skins", "Multi-Forms separated", "W-Engine Splash Arts",
-    "Enemy Type Icons", "Enemy Icon Backgrounds (replaced by Enemy Card Backgrounds)", "Key Icons", "Fonts",
+    "Enemy Type Icons", "Enemy Icon Backgrounds (replaced by Enemy Card Backgrounds)", "Key Icons",
 ]
+FONT_EXTS = (".woff2", ".woff", ".ttf", ".otf")
 # Folders under "Enemies" that hold no portraits.
 ENEMY_SKIP = {"enemycardbackgrounds", "enemyiconbackgrounds", "enemytypeicons"}
 CARD_KINDS = ("notorioushunt", "boss", "elite", "normal")  # the enemy card backgrounds
@@ -163,6 +165,10 @@ def enemy_picture(name, files, exact):
         hits = sorted((f for f in files if f.endswith(k) and f != k and f not in exact), key=len)
         if hits:
             return files[hits[0]]
+        # or adds a name after it ("Prophet - Kafka"), when only one file does
+        hits = [f for f in files if f.startswith(k) and f != k and f not in exact]
+        if len(hits) == 1:
+            return files[hits[0]]
     return None
 
 
@@ -177,21 +183,24 @@ def card_kind(name, entries):
     return "normal"
 
 
-def art_job(job):
-    """Scale one Mindscape artwork (run in a worker process: these are big)."""
-    src, dst = job
-    im = Image.open(src)
-    im.load()
-    im = im.convert("RGBA")
-    if im.height < 1080:  # a few are cropped to the figure: put them back on a 1080 px canvas
-        canvas = Image.new("RGBA", (im.width, 1080), (0, 0, 0, 0))
-        canvas.paste(im, (0, (1080 - im.height) // 2))
-        im = canvas
-    s = ART_HEIGHT / im.height
-    im = im.resize((round(im.width * s), ART_HEIGHT), Image.LANCZOS)
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
-    im.save(dst, "WEBP", quality=74, method=5)
-    return os.path.getsize(dst)
+def art_job(group):
+    """One agent's Mindscape artworks [(src, dst)], run in a worker process (they are big). The art is
+    drawn on canvases with empty margins of different sizes; the game shows the drawing itself from the
+    top to the bottom edge of the background. So each picture is cropped to the area that any of the
+    agent's pictures covers (the same box for all, so M0, M3 and M6 line up) and scaled to ART_HEIGHT."""
+    ims = []
+    for src, _ in group:
+        im = Image.open(src)
+        im.load()
+        ims.append(im.convert("RGBA"))
+    boxes = [im.getchannel("A").point(lambda a: 255 if a > 24 else 0).getbbox() for im in ims]
+    boxes = [b for b in boxes if b] or [(0, 0, ims[0].width, ims[0].height)]
+    box = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+    for im, (_, dst) in zip(ims, group):
+        im = im.crop(box)  # pictures of other sizes get transparent padding
+        im = im.resize((round(im.width * ART_HEIGHT / im.height), ART_HEIGHT), Image.LANCZOS)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        im.save(dst, "WEBP", quality=74, method=5)
 
 
 def on_card(portrait, card):
@@ -388,12 +397,13 @@ def main():
             miss("Specialty icons", s["name"])
     f = F("Rank Icons")
     M["ranks"], M["bangbooRanks"] = {}, {}
-    for r in ("S", "A", "B"):
+    for r in sorted({a["rarity"] for a in G["agents"]} | {"S", "A", "B"}):  # "I": Pyrois
         p = f.find("AgentRank_" + r)
         if p:
             M["ranks"][r] = W.save(square(trim(load(p)), 40), f"ranks/{r.lower()}.webp")
         else:
             miss("Rank icons", "Agent rank " + r)
+    for r in ("S", "A", "B"):
         p = f.find("Bangboo_Rank_" + r)
         if p:
             M["bangbooRanks"][r] = W.save(square(trim(load(p)), 40), f"ranks/bangboo-{r.lower()}.webp")
@@ -497,18 +507,19 @@ def main():
     # Mindscape Cinema: the agent's art at Mindscape 0, 3 and 6 (shown on the shared background).
     f = F("Mindscape Cinema Artworks", strip=r"^Mindscape_")
     M["mindscape"] = {}
-    jobs = []
+    jobs = []  # one group of (picture, file) per agent
     full = 0  # agents with every picture
     for a in G["agents"]:
         names = [n for n in (a["name"], a.get("fullName"), a["key"], *AGENT_ALIASES.get(a["key"], [])) if n]
         complete = True
+        group = []
         for v in MINDSCAPE_VARIANTS.get(a["key"], [None]):
             got = {}
             for stage, m in MINDSCAPE_STAGES.items():
                 p = f.find(*[" ".join(x for x in (n, v, stage) if x) for n in names])
                 if p:
                     rel = f"mindscape/{a['key']}{'-' + norm(v) if v else ''}-m{m}.webp"
-                    jobs.append((p, rel))
+                    group.append((p, rel))
                     got[m] = rel
                 else:
                     complete = False
@@ -518,13 +529,15 @@ def main():
             elif got:
                 M["mindscape"][a["key"]] = got
         full += complete
-    todo = [(p, os.path.join(args.out, rel)) for p, rel in jobs
-            if not os.path.exists(os.path.join(args.out, rel))
-            or os.path.getmtime(os.path.join(args.out, rel)) < os.path.getmtime(p)]
+        if group:
+            jobs.append([(p, os.path.join(args.out, rel)) for p, rel in group])
+    stale = lambda g: any(not os.path.exists(d) or os.path.getmtime(d) < max(os.path.getmtime(p) for p, _ in g) for _, d in g)
+    todo = [g for g in jobs if stale(g)]
     if todo:
-        print(f"Scaling {len(todo)} Mindscape artworks...", flush=True)
+        print(f"Scaling the Mindscape art of {len(todo)} agents...", flush=True)
         with concurrent.futures.ProcessPoolExecutor() as ex:
             list(ex.map(art_job, todo))
+    jobs = [(p, os.path.relpath(d, args.out)) for g in jobs for p, d in g]
     keep = {os.path.normpath(os.path.join(args.out, rel)) for _, rel in jobs}
     for d, _, fs in os.walk(os.path.join(args.out, "mindscape")):
         for x in fs:
@@ -562,6 +575,17 @@ def main():
         M["ui"]["siteBg"] = W.save(fit(load(p).convert("RGB"), 1600, 1600), "ui/site-bg.webp", quality=70)
     else:
         miss("App pictures", "Site background")
+    # The game's web font (headings and numbers), copied as it is from the "Fonts" folder.
+    fonts = sorted(os.path.join(d, x) for d, _, fs in os.walk(args.src) if norm(os.path.basename(d)) == "fonts"
+                   for x in fs if x.lower().endswith(FONT_EXTS))
+    if fonts:
+        ext = next(e for e in FONT_EXTS if fonts[0].lower().endswith(e))
+        os.makedirs(os.path.join(args.out, "ui"), exist_ok=True)
+        shutil.copyfile(fonts[0], os.path.join(args.out, "ui", "font" + ext))
+        M["ui"]["font"] = "ui/font" + ext
+        W.count(M["ui"]["font"])
+    else:
+        miss("App pictures", "Web font (Fonts folder)")
 
     # Manifest.
     os.makedirs(os.path.dirname(args.manifest), exist_ok=True)

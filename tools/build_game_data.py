@@ -166,7 +166,7 @@ def build_costs(hak_char_any, hak_weapons_by_rarity):
         chips = [(int(i), c) for i, c in m.items() if i not in ("10", "100941")]
         iid, cnt = chips[0]
         tier = (iid // 10) % 10  # 1001{tier}{elem}
-        skill.append({"toLevel": int(k) + 1, "reqAgentLevel": req[int(k)], "dennies": den, "chipTier": tier, "chips": cnt, "hamster": m.get("100941", 0)})
+        skill.append({"toLevel": int(k) + 1, "reqAgentLevel": req.get(int(k), 60), "dennies": den, "chipTier": tier, "chips": cnt, "hamster": m.get("100941", 0)})
     core = []
     pm = d["Passive"]["Materials"]
     core_req = {1: 15, 2: 25, 3: 35, 4: 45, 5: 55, 6: 60}
@@ -300,6 +300,8 @@ def build(args):
     calc = load(os.path.join(args.calc, "src", "data", "game-data.json"))
     calc_by_name = {c["name"]: c for c in calc["characters"]}
     FULLNAME_FIX = {1281: "Piper Wheel"}
+    # The source data files these as S-Ranks; the game shows a special rank.
+    RARITY_FIX = {1551: "I"}  # Pyrois (the Proxy, given through the 3.0 story)
 
     today = args.today
 
@@ -310,7 +312,10 @@ def build(args):
     for b in sorted(zzz["banners"], key=lambda b: (b["start_date"], b["id"])):
         banners.append({
             "version": b["version"], "phase": b.get("phase"), "start": b["start_date"], "end": b.get("end_date"),
-            "type": b["type"], "s": b.get("featured_five_stars_en", []), "a": b.get("featured_four_stars_en", []),
+            "type": b["type"],
+            # the app finds agents by their own names, so banner spellings are mapped (BANNER_ALIASES)
+            "s": [BANNER_ALIASES.get(x, x) for x in b.get("featured_five_stars_en", [])],
+            "a": [BANNER_ALIASES.get(x, x) for x in b.get("featured_four_stars_en", [])],
         })
     current_patch = None
     for p in patches:
@@ -365,6 +370,8 @@ def build(args):
         rarity = "S" if ea["Rarity"] == 4 else "A"
         elems = [ELEMENT_BY_ALIAS[x] for x in ea["ElementTypes"] if x in ELEMENT_BY_ALIAS]
         element = elems[0] if elems else "physical"
+        if not elems:  # a new Attribute: add it to ELEMENTS (and the app's icons) before trusting this
+            print(f"WARN: {short}: unknown Attribute {ea['ElementTypes']}, using physical", file=sys.stderr)
         special = [x for x in ea["ElementTypes"] if x not in ELEMENT_BY_ALIAS]
         variant = None
         se = hd.get("SpecialElementType")
@@ -376,6 +383,8 @@ def build(args):
         if not variant and special:
             variant = {"FireFrost": "Frost", "AuricEther": "Auric Ink", "ZhenZhenAssault": "Honed Edge", "GenesisFlare": "Genesis Flare"}.get(special[0], special[0])
         spec = SPECIALTY_BY_NAME.get(ea["ProfessionType"], ea["ProfessionType"].lower())
+        if spec not in SPECIALTIES:  # a new Specialty: add it to SPECIALTIES (seal names) first
+            print(f"WARN: {short}: unknown Specialty {ea['ProfessionType']}", file=sys.stderr)
         camp = list((hd.get("Camp") or {}).values())
         faction = camp[0] if camp else "Unknown"
         hit = list((hd.get("HitType") or {}).values())
@@ -406,6 +415,10 @@ def build(args):
         if not feats and rarity == "S" and aid not in LAUNCH_AGENTS:
             btype = "free"  # never had a banner: given through story (e.g. Pyrois, 3.0 main story)
             release = release or "3.0"
+        if aid in RARITY_FIX:
+            rarity = RARITY_FIX[aid]
+            if not feats:
+                btype = "free"
         runs = []
         for b in feats:
             r = f'{b["version"]}' + (f'.{b["phase"]}' if b.get("phase") else "")
@@ -499,7 +512,7 @@ def build(args):
             "skillPriority": {"first": skill_prio["FirstPriority"], "second": skill_prio["SecondPriority"], "third": skill_prio["ThirdPriority"]},
             "recBuild": rec,
             "mats": {
-                "chips": chip_names(element), "seals": SPECIALTIES[spec][1],
+                "chips": chip_names(element), "seals": SPECIALTIES[spec][1] if spec in SPECIALTIES else [],
                 "boss": boss or ("New %s Notorious Hunt material" % release if boss_id else None),
                 "expert": ("Higher Dimensional Data: " + expert) if expert else ("New %s Expert Challenge material" % release if expert_id else None),
                 "bossId": boss_id, "expertId": expert_id,

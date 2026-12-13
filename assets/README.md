@@ -20,7 +20,8 @@ Both are made by `tools/import-images.py` from the "ZZZ Useful pngs" folder; don
    (`--redo-art` scales all of it).
 4. Reload the app. **Data → Pictures** shows the same coverage list.
 
-New patches: run it after `tools/update-data.sh`, so new agents, W-Engines and materials get matched.
+New patches: run it after `tools/update-data.sh`, so new agents, W-Engines and materials get matched
+(the whole update is in [UPDATING.md](../UPDATING.md); `npm run check` also lists missing pictures).
 Names are matched loosely (case, spaces and punctuation don't matter). When a file is named
 differently from the game data, add the pair to the alias tables at the top of the script.
 

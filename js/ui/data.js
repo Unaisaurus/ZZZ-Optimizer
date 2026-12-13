@@ -123,7 +123,7 @@
       r.readAsText(f);
     };
     const download = async () => {
-      const r = await ZUI.saveFile("zzz-roster-" + new Date().toISOString().slice(0, 10) + ".json", exportTxt);
+      const r = await ZUI.saveFile("zzz-roster-" + ZZZ.pulls.todayStr() + ".json", exportTxt);
       if (r === "failed") toast("Download isn't available here; use Copy instead.");
       else if (r === "busy") toast("A save prompt is already open.");
     };

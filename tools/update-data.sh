@@ -30,4 +30,4 @@ fetch https://github.com/natanarcosta/zzz-calc zzz-calc src/data
 
 python3 tools/build_game_data.py --enka "$SRC/api-docs" --hakushin "$SRC/zzz-hakushin-data" \
   --gacha "$SRC/gachapoint-data" --calc "$SRC/zzz-calc" "$@"
-echo "Done. Next: review data/meta.js for new agents, teams and challenge info (see README)."
+echo "Done. Next: npm run check (what still needs a hand), then the rest of UPDATING.md."

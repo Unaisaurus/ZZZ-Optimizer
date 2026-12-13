@@ -70,7 +70,7 @@
           ${[["Banners now", bn.now], ["Coming up", bn.soon]].map(([title, list]) => html`<div class="card">
             <h3 class="sk"><${Pic} src=${matSrc("Encrypted Master Tape")} size=${26} />${title}</h3>
             ${!list.length ? html`<p class="mute">No banner data. Update the data file to see new banners.</p>` : list.map((b) => html`<div style="margin-top:10px">
-              <div class="mute">${b.version} phase ${b.phase}${b.type === "COLLAB" ? " · collab" : ""} · ${b.start} → ${b.end}</div>
+              <div class="mute">${b.version}${b.phase ? " phase " + b.phase : ""}${b.type === "COLLAB" ? " · collab" : ""} · ${b.start} → ${b.end}</div>
               ${b.sKeys.map((k) => bannerAgent(k, true))}
               ${b.aKeys.length ? html`<div class="mute" style="margin-top:4px">A-Rank: ${b.aKeys.map((k) => ZZZ.agentName(k)).join(", ")}</div>` : ""}
             </div>`)}

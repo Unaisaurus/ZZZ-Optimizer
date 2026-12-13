@@ -227,6 +227,8 @@
     }, []);
 
     const app = { user, ver, update, replaceUser, toast, saveOk, cloud, openAgent: setEditing, tab };
+    const lastPatch = (G.patches || []).slice(-1)[0];
+    const stale = lastPatch && lastPatch.end < ZZZ.pulls.todayStr() ? lastPatch : null;
     const owned = ZZZ.store.owned(user).length;
     const Tab = { roster: ZUI.RosterTab, gear: ZUI.GearTab, teams: ZUI.TeamsTab, challenges: ZUI.ChallengesTab, invest: ZUI.InvestTab, pulls: ZUI.PullsTab, data: ZUI.DataTab }[tab];
 
@@ -234,7 +236,7 @@
       <header class="top">
         <div class="brand">
           <h1><${ZUI.Pic} cat="ui" k="favicon" size=${34} class="logo" />ZZZ <b>Team</b> Optimizer</h1>
-          <span class="meta">Unofficial fan tool · Patch ${G.meta.gameVersion} data · ${owned} of ${ZZZ.D.agents.length} agents owned</span>
+          <span class="meta">Unofficial fan tool · Patch ${G.meta.gameVersion} data${stale ? html` <b class="stale" title=${`The data covers patches up to ${stale.version}, which ended on ${stale.end}. Run tools/update-data.sh (see the README), or ask Claude to update the app.`}>(probably outdated)</b>` : ""} · ${owned} of ${ZZZ.D.agents.length} agents owned</span>
           <${SaveBadge} local=${saveOk} cloud=${cloud} />
           <span style="margin-left:auto"><claude-share></claude-share></span>
         </div>
@@ -251,15 +253,29 @@
     </${ZUI.AppCtx.Provider}>`;
   }
 
+  /** The game's web font from the pictures folder, for headings and numbers (the CSS falls back to Archivo). */
+  function loadFont() {
+    const src = ZUI.assetSrc("ui", "font");
+    if (!src || typeof FontFace === "undefined" || !document.fonts) return;
+    try {
+      const url = /^data:/.test(src) ? src : new URL(src, document.baseURI).href;
+      const face = new FontFace("ZZZ", `url("${url}")`, { weight: "100 900", display: "swap" });
+      document.fonts.add(face);
+      face.load().catch(() => {}); // a missing file just keeps the fallback font
+    } catch (e) { /* old browser */ }
+  }
+
   function boot() {
     const root = document.getElementById("app");
     if (!G || !M || !window.ZZZ || !window.htmPreact) {
       root.textContent = "Couldn't load the app files. Open index.html from the project folder (all files together).";
       return;
     }
+    loadFont();
     const user = ZZZ.store.load();
     ZZZ.init(G, M, user);
     dataKey = JSON.stringify([user.customAgents, user.metaOverrides]);
+    root.textContent = ""; // the "Loading…" placeholder (Preact would keep it beside the app)
     render(html`<${App} initial=${user} />`, root);
   }
 

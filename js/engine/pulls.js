@@ -9,7 +9,13 @@
   "use strict";
   const ZZZ = (root.ZZZ = root.ZZZ || {});
 
-  function todayStr(d) { return (d || new Date()).toISOString().slice(0, 10); }
+  /** Today as YYYY-MM-DD in the viewer's own time zone (banner dates are calendar days). */
+  function todayStr(d) {
+    const x = d || new Date();
+    return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0");
+  }
+  // A banner's end date is its last day, or the day the next phase starts: either way it's still on.
+  const running = (b, today) => b.start <= today && today <= b.end;
 
   /** Banner status for an agent: { status, label, start, end } */
   function availability(key, today) {
@@ -20,7 +26,7 @@
     if (m.free && m.free.until >= today) return { status: "free", label: `Free: ${m.free.how} (until ${m.free.until})`, end: m.free.until };
     const names = [a.fullName, a.name].map(ZZZ.util.norm);
     const featured = (b) => (b.s || []).some((s) => names.includes(ZZZ.util.norm(s)) || ZZZ.store.resolveAgentKey(s) === key);
-    const now = D.banners.find((b) => b.start <= today && today < b.end && featured(b));
+    const now = D.banners.find((b) => running(b, today) && featured(b));
     if (now) return { status: "now", label: `On banner now (until ${now.end})`, start: now.start, end: now.end };
     const next = D.banners.filter((b) => b.start > today && featured(b)).sort((x, y) => x.start.localeCompare(y.start))[0];
     if (next) return { status: "soon", label: `Banner from ${next.start}`, start: next.start, end: next.end };
@@ -99,7 +105,7 @@
     for (const key of ZZZ.store.owned(user)) {
       const a = D.agentByKey[key];
       const b = ZZZ.store.getAgent(user, key);
-      if (b.m >= 6) continue;
+      if (b.m >= 6 || a.banner === "free") continue; // story agents (Pyrois) aren't on banners
       const limited = ZZZ.isLimitedS(a);
       if (limited && s.noLimitedDupes) continue;
       const nb = ZZZ.util.clone(b);
@@ -117,7 +123,7 @@
     today = today || todayStr();
     const map = (b) => Object.assign({}, b, { sKeys: (b.s || []).map(ZZZ.store.resolveAgentKey).filter(Boolean), aKeys: (b.a || []).map(ZZZ.store.resolveAgentKey).filter(Boolean) });
     return {
-      now: D.banners.filter((b) => b.start <= today && today < b.end).map(map),
+      now: D.banners.filter((b) => running(b, today)).map(map),
       soon: D.banners.filter((b) => b.start > today).map(map),
     };
   }

@@ -123,6 +123,12 @@
     // Pictures: the old default "cdn" (online) becomes the bundled set; "local" and "off" were deliberate.
     if (!["bundled", "online", "local", "off"].includes(out.settings.imageMode)) out.settings.imageMode = "bundled";
     if (!["belle", "wise"].includes(out.settings.proxy)) out.settings.proxy = "belle";
+    if (!["auto", "light", "dark"].includes(out.settings.theme)) out.settings.theme = "auto";
+    if (!["partial", "built", "maxed"].includes(out.settings.assumeBuild)) out.settings.assumeBuild = "built";
+    out.settings.lineup = int(out.settings.lineup, 1, 5, 3);
+    out.settings.hideUnreleased = out.settings.hideUnreleased === true;
+    if (typeof out.settings.localImagePattern !== "string" || !out.settings.localImagePattern) out.settings.localImagePattern = blank().settings.localImagePattern;
+    for (const k of Object.keys(out.settings)) if (!(k in blank().settings)) delete out.settings[k];
     for (const [k, v] of Object.entries(raw.agents || {})) out.agents[k] = sanitizeAgent(v);
     for (const [k, v] of Object.entries(raw.engines || {})) {
       const id = Number(k);
@@ -238,7 +244,8 @@
       const obj = {};
       for (const [k0, v] of Object.entries(raw.agents)) {
         const k = resolveAgentKey(k0);
-        if (k) obj[k] = normalizeImported(v || {}); else warnings.push("Unknown agent: " + k0);
+        // a hand-written list means "I own these"; this app's backups always say owned true/false
+        if (k) obj[k] = normalizeImported(Object.assign({ owned: true }, v || {})); else warnings.push("Unknown agent: " + k0);
       }
       raw.agents = obj;
     }

@@ -16,7 +16,8 @@ const out = resolve(args.find((a) => !a.startsWith("--")) || join(root, "dist", 
 let html = readFileSync(join(root, "index.html"), "utf8");
 
 // data/assets.js lists picture files; in one file they become data: URLs (each file stored once).
-const MIME = { ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg" };
+const MIME = { ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+  ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf" };
 function inlineAssets(code) {
   const m = code.match(/window\.ZZZ_ASSETS = (\{[\s\S]*\});\s*$/);
   if (!m) return code;

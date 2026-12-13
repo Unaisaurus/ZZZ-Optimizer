@@ -134,7 +134,7 @@
     return out;
   }
 
-  /** Compare a cost with the user's material inventory (synthesis-aware for 3-tier families). */
+  /** Compare a cost with the user's material inventory, item by item (no synthesis between tiers). */
   function shortfall(c, inv) {
     const out = [];
     inv = inv || {};
@@ -147,7 +147,6 @@
 
   /** Full-build reference costs (handy for the UI). */
   function fullAgent(key) {
-    const a = ZZZ.D.agentByKey[key];
     const b = ZZZ.store.defaultAgent();
     b.level = 1;
     return upgrade(key, b, { level: 60, skills: { basic: 12, dodge: 12, assist: 12, special: 12, chain: 12 }, core: 6 });

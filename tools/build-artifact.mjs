@@ -17,7 +17,8 @@ const EAGER = { // loaded with the page
 const LAZY = { engines: ["engines"], discs: ["discs"], bangboo: ["bangboo"], materials: ["materials"], bosses: ["bosses"] };
 const KEEP = ["ui", "mindscape"]; // stay picture files (the tab icon and thumbnail must be files)
 const MAX_URLS = 150; // claude.ai can't review a file with several hundred data: URLs for outside sharing
-const MIME = { ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg" };
+const MIME = { ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+  ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf" };
 
 rmSync(out, { recursive: true, force: true });
 const write = (rel, data) => { const p = join(out, rel); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, data); };
@@ -47,6 +48,10 @@ function pack(name, cats) {
 }
 const eager = Object.entries(EAGER).map(([name, cats]) => pack(name, cats));
 for (const [name, cats] of Object.entries(LAZY)) { const f = pack(name, cats); for (const c of cats) stub.packs[c] = f; }
+// claude.ai takes fonts from a few hosts or as data: URLs, so the web font goes inline.
+if (stub.ui && stub.ui.font) {
+  stub.ui = Object.assign({}, stub.ui, { font: dataUrl(join(root, A.base || "", stub.ui.font)) });
+}
 const left = Object.keys(A).filter((c) => A[c] && typeof A[c] === "object" && !packed.has(c) && !KEEP.includes(c));
 if (left.length) console.warn("warning: not packed and not kept as files:", left.join(", "));
 
@@ -64,8 +69,9 @@ write("index.html", html);
 
 ["css", "js", "vendor"].forEach((d) => walk(d).forEach(copy));
 ["data/game-data.js", "data/meta.js"].forEach(copy);
-for (const c of KEEP) for (const rel of new Set(Object.values(A[c] || {}).flatMap((v) => (typeof v === "string" ? [v] : Object.values(v).flatMap((x) => (typeof x === "string" ? [x] : Object.values(x))))))) {
-  copy(posix(join(A.base || "", rel)));
+const leaves = (v) => (typeof v === "string" ? [v] : Object.values(v || {}).flatMap(leaves)); // mindscape nests
+for (const c of KEEP) for (const rel of new Set(leaves(stub[c]))) {
+  if (!/^data:/.test(rel)) copy(posix(join(A.base || "", rel)));
 }
 
 const files = walk(relative(root, out)).map((p) => ({ as: posix(relative(out, join(root, p))), path: join(root, p) }));

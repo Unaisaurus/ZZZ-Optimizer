@@ -32,7 +32,9 @@
   };
 
   /** Build all indexes. Called once at start-up and again whenever custom agents/overrides change. */
+  let gameKeys = { elements: [], specialties: [] };
   function init(game, meta, user) {
+    gameKeys = { elements: Object.keys(game.elements || {}), specialties: Object.keys(game.specialties || {}) };
     const D = {
       game, meta,
       elements: game.elements, specialties: game.specialties, statLabels: game.statLabels,
@@ -50,7 +52,8 @@
     for (const e of game.engines) { D.engineById[e.id] = e; D.engineByName[util.norm(e.name)] = e; }
     for (const d of game.discSets) { D.discById[d.id] = d; D.discByName[util.norm(d.name)] = d; }
     for (const b of game.bangboo) { D.bangbooById[b.id] = b; D.bangbooByName[util.norm(b.name)] = b; }
-    for (const e of game.enemies) D.enemyByName[util.norm(e.name)] = e;
+    // Some names appear more than once (variants from other modes, often without weaknesses): keep the first.
+    for (const e of game.enemies) if (!D.enemyByName[util.norm(e.name)]) D.enemyByName[util.norm(e.name)] = e;
     D.agentMeta = {};
     for (const a of D.agents) D.agentMeta[a.key] = resolveMeta(a, meta, (user && user.metaOverrides && user.metaOverrides[a.key]) || null);
     D.signatureOf = {};
@@ -69,6 +72,11 @@
       banner: "limited", runs: [], signature: null, img: {}, accent: "#888", recBuild: null, mats: null,
     }, c, { custom: true });
     out.fullName = c.fullName || c.name;
+    // hand-written: fall back to valid values so scoring and costs can rely on them
+    const low = (v) => String(v || "").toLowerCase();
+    out.element = gameKeys.elements.includes(low(out.element)) ? low(out.element) : "physical";
+    out.specialty = gameKeys.specialties.includes(low(out.specialty)) ? low(out.specialty) : "attack";
+    if (!["S", "A", "I"].includes(out.rarity)) out.rarity = "S";
     const kit = Object.assign({ core: {}, additional: {}, mindscapes: [], potential: [], strategy: [] }, c.kit || {});
     const add = Object.assign({ title: "", desc: "" }, kit.additional || {});
     const rule = Object.assign({ specialties: [], sameAttribute: false, sameFaction: false, defensiveAssist: false }, add.rule || {});
@@ -92,11 +100,12 @@
     const m = Object.assign({}, (meta.agents && meta.agents[a.key]) || a.meta || {}, override || {});
     const spec = a.specialty;
     const isDps = ["attack", "anomaly", "rupture", "armorer"].includes(spec);
+    const top = a.rarity !== "A"; // S, or a special rank such as Pyrois's I
     const out = {
-      t: m.t || (a.rarity === "S" ? "A" : "B"),
-      dps: m.dps != null ? m.dps : isDps ? (a.rarity === "S" ? 70 : 48) : 0,
+      t: m.t || (top ? "A" : "B"),
+      dps: m.dps != null ? m.dps : isDps ? (top ? 70 : 48) : 0,
       sub: m.sub || 0,
-      stun: m.stun != null ? m.stun : spec === "stun" ? (a.rarity === "S" ? 80 : 62) : 0,
+      stun: m.stun != null ? m.stun : spec === "stun" ? (top ? 80 : 62) : 0,
       buf: m.buf || (spec === "support" ? [70, 65, 50, 40] : spec === "defense" ? [40, 35, 35, 35] : spec === "stun" ? [45, 10, 40, 35] : [0, 0, 0, 0]),
       elemBuf: m.elemBuf || {},
       sus: m.sus != null ? m.sus : spec === "defense" ? 60 : 0,
